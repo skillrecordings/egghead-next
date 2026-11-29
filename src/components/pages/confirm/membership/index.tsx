@@ -8,7 +8,6 @@ import {IconTwitter} from '@/components/share'
 import usePurchaseAndPlay from '@/hooks/use-purchase-and-play'
 import {Topic} from '@/types'
 import {trpc} from '@/app/_trpc/client'
-import Stripe from 'stripe'
 
 type HeaderProps = {
   heading: React.ReactElement
@@ -70,7 +69,7 @@ const LinkToLatestInvoice = ({
   charge,
   chargeLoadingStatus,
 }: {
-  charge: Stripe.Charge | null
+  charge: {balance_transaction?: string | null} | null
   chargeLoadingStatus: string
 }) => {
   const dataLoading = chargeLoadingStatus === 'loading'

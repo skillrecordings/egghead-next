@@ -3,6 +3,11 @@ import {z} from 'zod'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import {findStripeCustomerIdByEmail} from '../../utils/stripe-customer'
+import {
+  assertOwnsStripeCustomer,
+  stripeIdOf,
+  viewerStripeCustomers,
+} from '../stripe-ownership'
 
 import {getFeatureFlag} from '@/lib/feature-flags'
 import {logEvent} from '@/utils/structured-log'
@@ -32,9 +37,11 @@ export const stripeRouter = router({
         session.customer as string,
       )) as Stripe.Customer
 
+      // The session id is the buyer's post-checkout capability (it sits in
+      // the success URL), so return only what the confirm pages render.
       return {
-        customer,
-        session,
+        customer: publicCustomer(customer),
+        session: publicSession(session),
       }
     }),
   postCheckoutDetails: baseProcedure
@@ -70,9 +77,9 @@ export const stripeRouter = router({
         if (!charge) throw new Error(`no session loaded for ${chargeId}`)
 
         return {
-          customer,
-          session,
-          charge,
+          customer: publicCustomer(customer),
+          session: publicSession(session),
+          charge: publicCharge(charge),
         }
       }
 
@@ -90,30 +97,17 @@ export const stripeRouter = router({
         if (!charge) throw new Error(`no session loaded for ${chargeId}`)
 
         return {
-          customer,
-          session,
-          charge,
+          customer: publicCustomer(customer),
+          session: publicSession(session),
+          charge: publicCharge(charge),
         }
       }
 
       return {
-        customer,
-        session,
+        customer: publicCustomer(customer),
+        session: publicSession(session),
         charge: null,
       }
-    }),
-  chargeById: baseProcedure
-    .input(
-      z.object({
-        chargeId: z.string(),
-      }),
-    )
-    .query(async ({input, ctx}) => {
-      const charge = await stripe.charges.retrieve(input.chargeId)
-
-      if (!charge) throw new Error(`no session loaded for ${input.chargeId}`)
-
-      return charge
     }),
   getSubscription: baseProcedure
     .input(
@@ -123,10 +117,24 @@ export const stripeRouter = router({
     )
     .query(async ({input, ctx}) => {
       if (!input.subscriptionId) return null
+      const viewer = await viewerStripeCustomers(ctx?.userToken)
       const subscription = await stripe.subscriptions.retrieve(
         input.subscriptionId,
       )
-      return subscription
+      assertOwnsStripeCustomer(viewer, stripeIdOf(subscription.customer))
+      // The workshop pages only read the billing interval.
+      return {
+        id: subscription.id,
+        status: subscription.status,
+        items: {
+          data: subscription.items.data.map((item) => ({
+            plan: {
+              interval: item.plan?.interval,
+              interval_count: item.plan?.interval_count,
+            },
+          })),
+        },
+      }
     }),
   workshopTransactionsForCurrent: baseProcedure.query(async ({ctx}) => {
     const token = ctx?.userToken
@@ -227,3 +235,28 @@ export const stripeRouter = router({
     }
   }),
 })
+
+function publicCustomer(customer: Stripe.Customer | Stripe.DeletedCustomer) {
+  return {
+    id: customer.id,
+    email: 'email' in customer ? customer.email : null,
+  }
+}
+
+function publicSession(session: Stripe.Checkout.Session) {
+  return {
+    id: session.id,
+    mode: session.mode,
+    payment_status: session.payment_status,
+    amount_total: session.amount_total,
+    amount_subtotal: session.amount_subtotal,
+    currency: session.currency,
+  }
+}
+
+function publicCharge(charge: Stripe.Charge) {
+  return {
+    id: charge.id,
+    balance_transaction: stripeIdOf(charge.balance_transaction),
+  }
+}
