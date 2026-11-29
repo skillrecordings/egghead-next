@@ -3,6 +3,10 @@ import {z} from 'zod'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import isEmpty from 'lodash/isEmpty'
+import {
+  assertOwnsStripeCustomer,
+  viewerStripeCustomers,
+} from '../stripe-ownership'
 
 export const subscriptionDetailsRouter = router({
   forStripeCustomerId: baseProcedure
@@ -15,6 +19,9 @@ export const subscriptionDetailsRouter = router({
       const {stripeCustomerId} = input
 
       if (!stripeCustomerId) throw new Error('no stripeCustomerId provided')
+
+      const viewer = await viewerStripeCustomers(ctx?.userToken)
+      assertOwnsStripeCustomer(viewer, stripeCustomerId)
 
       const session = (await stripe.billingPortal.sessions.create({
         customer: stripeCustomerId,
