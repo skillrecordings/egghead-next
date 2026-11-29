@@ -1,5 +1,6 @@
 import {NextApiRequest, NextApiResponse} from 'next'
 import {withPagesApiLogging} from '@/lib/logging'
+import {projectInvoice} from '@/lib/invoice-projection'
 
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
 
@@ -21,7 +22,7 @@ const Transaction = async (req: NextApiRequest, res: NextApiResponse) => {
         if (transaction.source?.invoice) {
           const lineItems = transaction.source.invoice.lines.data
 
-          res.status(200).json({transaction, lineItems})
+          res.status(200).json(projectInvoice(transaction, lineItems))
         } else {
           const charge = await stripe.charges.retrieve(transaction.source.id)
 
@@ -34,7 +35,7 @@ const Transaction = async (req: NextApiRequest, res: NextApiResponse) => {
             },
           ]
 
-          res.status(200).json({transaction, lineItems})
+          res.status(200).json(projectInvoice(transaction, lineItems))
         }
       } else {
         res.status(400).end()
