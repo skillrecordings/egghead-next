@@ -1,5 +1,6 @@
 import * as React from 'react'
-import {loadLesson} from '@/lib/lessons'
+import {notFound} from 'next/navigation'
+import {isLessonNotFoundError, loadLesson} from '@/lib/lessons'
 import {getCourseBuilderLesson} from '@/lib/get-course-builder-metadata'
 import Embed from './_components/embed-lesson'
 import type {EmbedLessonResource} from './_components/embed-player'
@@ -34,10 +35,15 @@ export default async function LessonEmbedPage({params}: Props) {
           includeComments: false,
           allowRuntimeCaches: false,
         },
-      )
+      ).catch((error: unknown) => {
+        // A missing lesson is a 404. Anything else (network, 5xx, DB) still
+        // throws so it surfaces as a real error.
+        if (isLessonNotFoundError(error)) notFound()
+        throw error
+      })
 
   if (!initialLesson) {
-    return <div>Lesson not found</div>
+    notFound()
   }
 
   return (
