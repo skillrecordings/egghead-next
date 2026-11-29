@@ -1,13 +1,13 @@
-jest.mock('@/lib/users', () => ({
-  loadCurrentUser: jest.fn(),
-  loadUserAccounts: jest.fn(),
-}))
-
 import {
   assertOwnsStripeCustomer,
   stripeIdOf,
   viewerStripeCustomers,
 } from '../stripe-ownership'
+
+jest.mock('@/lib/users', () => ({
+  loadCurrentUser: jest.fn(),
+  loadUserAccounts: jest.fn(),
+}))
 
 const loaders = (user: unknown, accounts: unknown, fail = false) => ({
   loadCurrentUser: jest.fn(async () => {
