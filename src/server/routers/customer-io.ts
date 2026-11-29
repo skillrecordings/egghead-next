@@ -2,6 +2,8 @@ import {router, baseProcedure} from '../trpc'
 import {z} from 'zod'
 import {inngest} from '@/inngest/inngest.server'
 import {CUSTOMER_IO_IDENTIFY_EVENT} from '@/inngest/events/identify-customer-io'
+import {allowedInterests} from '@/lib/anonymous-input-limits'
+import {logEvent} from '@/utils/structured-log'
 
 export const customerIORouter = router({
   identify: baseProcedure
@@ -15,10 +17,15 @@ export const customerIORouter = router({
     .mutation(async ({input, ctx}) => {
       const {email, selectedInterests} = input
 
-      // Filter out undefined values
-      const filteredSelectedInterests = Object.fromEntries(
-        Object.entries(selectedInterests).filter(([, v]) => v !== undefined),
-      )
+      // Only the signup forms' own keys; drop anything else.
+      const {allowed: filteredSelectedInterests, dropped} =
+        allowedInterests(selectedInterests)
+      if (dropped.length > 0) {
+        logEvent('warn', 'customer_io.identify.dropped_interest_keys', {
+          dropped_count: dropped.length,
+          has_token: Boolean(ctx?.userToken),
+        })
+      }
 
       const token = ctx?.userToken || process.env.EGGHEAD_SUPPORT_BOT_TOKEN
       if (!token) {
