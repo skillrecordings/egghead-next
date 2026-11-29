@@ -1,4 +1,5 @@
 import {router, baseProcedure} from '../trpc'
+import {isAllowedContactLookup} from '@/lib/anonymous-input-limits'
 import {z} from 'zod'
 import {getContactId, loadCurrentUser, loadUserAccounts} from '../../lib/users'
 import {getGraphQLClient} from '@/utils/configured-graphql-client'
@@ -38,6 +39,9 @@ export const userRouter = router({
       }),
     )
     .mutation(async ({input, ctx}) => {
+      // Not an email-to-contact oracle: only the /ask page's constant.
+      if (!isAllowedContactLookup(input.email)) return null
+
       const token = ctx?.userToken || process.env.EGGHEAD_SUPPORT_BOT_TOKEN
 
       if (!token) return null

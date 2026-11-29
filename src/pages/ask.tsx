@@ -3,6 +3,7 @@ import * as React from 'react'
 import {SurveyState} from '../components/survey/survey-reducer'
 import {testSurvey} from '../data/test-survey'
 import {trpc} from '@/app/_trpc/client'
+import {ASK_CONTACT_EMAIL} from '@/lib/anonymous-input-limits'
 
 export const testSurveyInitialState: SurveyState = {
   currentQuestionKey: 'first_question',
@@ -21,7 +22,7 @@ const Ask: React.FunctionComponent<React.PropsWithChildren<unknown>> = () => {
         onClick={() => {
           mutate(
             {
-              email: 'joel@egghead.io',
+              email: ASK_CONTACT_EMAIL,
             },
             {
               onSuccess: (data) => {
