@@ -4,6 +4,7 @@
 // (Bastion, after sec-20261129-176).
 
 export type InvoiceLineItem = {
+  id: string | null
   description: string | null
   price: {unit_amount: number | null}
   plan: {amount: number | null}
@@ -27,6 +28,7 @@ export function projectInvoice(
       source: {id: transaction.source?.id ?? transaction.source},
     },
     lineItems: rawLineItems.map((item) => ({
+      id: item?.id ?? null,
       description: item?.description ?? null,
       price: {unit_amount: item?.price?.unit_amount ?? null},
       plan: {amount: item?.plan?.amount ?? null},
