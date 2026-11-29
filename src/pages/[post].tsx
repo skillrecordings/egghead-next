@@ -103,7 +103,7 @@ export const getStaticProps: GetServerSideProps = async function ({params}) {
   try {
     mdxSource = await serializeMDX(body, shikiOptions)
   } catch (error) {
-    console.error(
+    console.warn(
       `[post] MDX serialize failed for "${params.post}", retrying with neutralized angle brackets:`,
       error,
     )

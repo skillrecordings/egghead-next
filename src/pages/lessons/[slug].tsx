@@ -4,7 +4,7 @@ import {get} from 'lodash'
 import {useMachine} from '@xstate/react'
 import {lessonMachine} from '@/machines/lesson-machine'
 import {
-  LESSON_NOT_FOUND_MESSAGE,
+  isLessonNotFoundError,
   loadLesson,
   toSharedLessonPayload,
 } from '@/lib/lessons'
@@ -32,12 +32,6 @@ import {withHeaderBannerStaticProps} from '@/server/with-header-banner-props'
 import {VideoProvider} from '@/player'
 
 const LESSON_REVALIDATE_SECONDS = 60 * 60
-
-const isLessonNotFoundError = (error: unknown) => {
-  return (
-    error instanceof Error && error.message.startsWith(LESSON_NOT_FOUND_MESSAGE)
-  )
-}
 
 const getStaticPathSummaryPayload = () => ({
   requested_count: HOT_LESSON_PATHS_REQUESTED_COUNT,

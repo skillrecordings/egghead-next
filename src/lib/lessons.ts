@@ -17,6 +17,13 @@ const GRAPHQL_LESSON_MISS_CACHE_PREFIX = 'graphql:lesson:miss'
 const GRAPHQL_LESSON_MISS_TTL_SECONDS = 60 * 60 * 6 // 6 hours
 export const LESSON_NOT_FOUND_MESSAGE = 'Unable to lookup lesson metadata'
 
+/**
+ * True when `loadLesson` threw because neither rails nor Course Builder has
+ * the slug. Routes turn this into a 404; any other error is a real failure.
+ */
+export const isLessonNotFoundError = (error: unknown) =>
+  error instanceof Error && error.message.startsWith(LESSON_NOT_FOUND_MESSAGE)
+
 // Matches the legacy fallback used to coalesce onto collection
 // images. Restored here so legacy lessons whose rails collection lacks an
 // image don't ship `null` to `next/legacy/image` during prerender.
