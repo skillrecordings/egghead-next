@@ -193,7 +193,9 @@ test('REST 404 after GraphQL failure still means a missing lesson', async () => 
 
 test('only comments failing produces one diagnostic without a REST request', async () => {
   request.mockImplementation(async (query: string) => {
-    if (query.includes('getLessonComments')) throw {response: {status: 403}}
+    if (query.includes('getLessonComments')) {
+      throw Object.assign(new Error('Forbidden'), {response: {status: 403}})
+    }
     return {lesson: {slug, title: 'From GraphQL'}}
   })
   expect(await loadLesson(slug)).toMatchObject({slug, comments: []})
