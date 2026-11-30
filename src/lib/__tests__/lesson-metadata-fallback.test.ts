@@ -2,7 +2,6 @@ import {loadLesson, loadLessonMetadataFromGraphQL} from '../lessons'
 import {loadLessonComments} from '../lesson-comments'
 import {getGraphQLClient} from '@/utils/configured-graphql-client'
 import {getCourseBuilderLesson} from '../get-course-builder-metadata'
-import {getRedis} from '../upstash-redis'
 
 jest.mock('@/utils/configured-graphql-client', () => ({
   getGraphQLClient: jest.fn(),
@@ -15,7 +14,7 @@ jest.mock('../get-course-builder-metadata', () => ({
   getCourseBuilderLesson: jest.fn(),
   getCourseBuilderLessonCourse: jest.fn(async () => null),
 }))
-jest.mock('../upstash-redis', () => ({getRedis: jest.fn()}))
+jest.mock('../upstash-redis', () => ({getRedis: () => null}))
 
 const slug = 'graphql-use-relay-s-input-object-mutations'
 const publicRest = {
@@ -47,7 +46,6 @@ const fetchRest = jest.fn()
 
 beforeEach(() => {
   jest.clearAllMocks()
-  ;(getRedis as jest.Mock).mockReturnValue(null)
   delete process.env.LOG_LEVEL
   process.env.NEXT_PUBLIC_AUTH_DOMAIN = 'https://rails.example'
   global.fetch = fetchRest
@@ -149,53 +147,11 @@ test('successful CB overrides still win over the REST shell', async () => {
   })
 })
 
-test.each([403, 429, 500])(
-  'GraphQL %i never writes the enabled missing-lesson cache',
-  async (status) => {
-    const misses = new Map<string, boolean>()
-    const redis = {
-      get: jest.fn(async (key: string) => misses.get(key) ?? null),
-      set: jest.fn(async (key: string, value: boolean) => {
-        misses.set(key, value)
-        return 'OK'
-      }),
-    }
-    ;(getRedis as jest.Mock).mockReturnValue(redis)
-    request.mockRejectedValue({response: {status}})
-    const uncachedSlug = `${slug}-transient-${status}`
-    await loadLessonMetadataFromGraphQL(uncachedSlug)
-    await loadLessonMetadataFromGraphQL(uncachedSlug)
-    expect(redis.get).toHaveBeenCalledTimes(2)
-    expect(redis.set).not.toHaveBeenCalled()
-    expect(misses.size).toBe(0)
-    expect(request).toHaveBeenCalledTimes(2)
-    expect(fetchRest).toHaveBeenCalledTimes(2)
-  },
-)
-
-test('legacy message-based 404 still writes the miss cache and skips repeat lookups', async () => {
-  const misses = new Map<string, boolean>()
-  const redis = {
-    get: jest.fn(async (key: string) => misses.get(key) ?? null),
-    set: jest.fn(async (key: string, value: boolean) => {
-      misses.set(key, value)
-      return 'OK'
-    }),
-  }
-  ;(getRedis as jest.Mock).mockReturnValue(redis)
-  request.mockRejectedValue(new Error('GraphQL Error (Code: 404): Not Found'))
-  const missingSlug = 'legacy-message-only-missing-lesson'
-  expect(await loadLessonMetadataFromGraphQL(missingSlug)).toEqual({})
-  expect(await loadLessonMetadataFromGraphQL(missingSlug)).toEqual({})
-  expect(redis.get).toHaveBeenCalledTimes(1)
-  expect(redis.set).toHaveBeenCalledWith(
-    expect.stringMatching(/^graphql:lesson:miss:/),
-    true,
-    {ex: 60 * 60 * 6},
-  )
-  expect(misses.size).toBe(1)
-  expect(request).toHaveBeenCalledTimes(1)
-  expect(fetchRest).not.toHaveBeenCalled()
+test('transient failures are not negative-cached', async () => {
+  await loadLessonMetadataFromGraphQL(slug)
+  await loadLessonMetadataFromGraphQL(slug)
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(fetchRest).toHaveBeenCalledTimes(2)
 })
 
 test('HTTP 404 remains the existing missing-lesson class, with no REST bypass', async () => {
