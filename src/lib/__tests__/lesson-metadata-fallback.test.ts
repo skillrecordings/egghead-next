@@ -1,4 +1,12 @@
-import {loadLesson, loadLessonMetadataFromGraphQL} from '../lessons'
+import {
+  loadLesson,
+  loadLessonMetadataFromGraphQL,
+  LessonMetadataUnavailableError,
+} from '../lessons'
+import {
+  loadPublicLessonFromRest,
+  LESSON_REST_TIMEOUT_MS,
+} from '../lesson-rest-metadata'
 import {loadLessonComments} from '../lesson-comments'
 import {getGraphQLClient} from '@/utils/configured-graphql-client'
 import {getCourseBuilderLesson} from '../get-course-builder-metadata'
@@ -76,7 +84,7 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
-test.each([403, 429, 500, 502])(
+test.each([403, 500, 502])(
   'GraphQL %i and comments failures recover a public shell with one diagnostic',
   async (status) => {
     request.mockRejectedValue({response: {status}})
@@ -95,7 +103,7 @@ test.each([403, 429, 500, 502])(
     expect(lesson).not.toHaveProperty('casting_words_order')
     expect(fetchRest).toHaveBeenCalledWith(
       `https://rails.example/api/v1/lessons/${slug}`,
-      {credentials: 'omit'},
+      {credentials: 'omit', signal: expect.any(AbortSignal)},
     )
     expect(console.warn).toHaveBeenCalledTimes(1)
     expect(console.error).not.toHaveBeenCalled()
@@ -169,7 +177,7 @@ test.each([403, 429, 500])(
     expect(redis.set).not.toHaveBeenCalled()
     expect(misses.size).toBe(0)
     expect(request).toHaveBeenCalledTimes(2)
-    expect(fetchRest).toHaveBeenCalledTimes(2)
+    expect(fetchRest).toHaveBeenCalledTimes(status === 429 ? 0 : 2)
   },
 )
 
@@ -219,6 +227,87 @@ test('standalone comments failure logs once and returns an empty array', async (
   expect(await loadLessonComments(slug)).toEqual([])
   expect(console.warn).toHaveBeenCalledTimes(1)
   expect(console.error).not.toHaveBeenCalled()
+})
+
+test.each([400, 401, 429])(
+  'GraphQL %i does not fan out to the same backend through REST',
+  async (status) => {
+    request.mockRejectedValue({response: {status}})
+    await expect(loadLesson(slug)).rejects.toBeInstanceOf(
+      LessonMetadataUnavailableError,
+    )
+    expect(fetchRest).not.toHaveBeenCalled()
+  },
+)
+
+test('available Course Builder data supplies a complete public shell during a 429', async () => {
+  request.mockRejectedValue({response: {status: 429}})
+  ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue({
+    title: 'CB title',
+    description: 'CB body',
+  })
+  const onMetadataDegraded = jest.fn()
+  expect(
+    await loadLesson(
+      slug,
+      undefined,
+      false,
+      {},
+      {includeComments: false, onMetadataDegraded},
+    ),
+  ).toMatchObject({
+    slug,
+    path: `/lessons/${slug}`,
+    title: 'CB title',
+    description: 'CB body',
+    free_forever: false,
+    hls_url: null,
+    lesson_view_url: null,
+  })
+  expect(onMetadataDegraded).toHaveBeenCalledTimes(1)
+  expect(fetchRest).not.toHaveBeenCalled()
+})
+
+test.each(['headers', 'body'])(
+  'REST timeout aborts stalled %s and clears its timer',
+  async (phase) => {
+    jest.useFakeTimers()
+    let signal: AbortSignal | undefined
+    fetchRest.mockImplementation((_url: string, options: RequestInit) => {
+      signal = options.signal ?? undefined
+      const untilAbort = () =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal?.reason), {
+            once: true,
+          })
+        })
+      return phase === 'headers'
+        ? untilAbort()
+        : Promise.resolve({ok: true, status: 200, json: untilAbort})
+    })
+    try {
+      const result = loadPublicLessonFromRest(slug)
+      await Promise.resolve()
+      jest.advanceTimersByTime(LESSON_REST_TIMEOUT_MS - 1)
+      expect(signal?.aborted).toBe(false)
+      jest.advanceTimersByTime(1)
+      await expect(result).resolves.toEqual({metadata: {}, status: null})
+      expect(signal?.aborted).toBe(true)
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
+
+test('REST success clears its timeout', async () => {
+  jest.useFakeTimers()
+  try {
+    await loadPublicLessonFromRest(slug)
+    expect(jest.getTimerCount()).toBe(0)
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test('an unavailable REST source is not misclassified as a missing lesson', async () => {

@@ -30,14 +30,20 @@ const publicLesson = z.object({
     .nullish(),
 })
 
+export const LESSON_REST_TIMEOUT_MS = 5000
+
 export async function loadPublicLessonFromRest(slug: string) {
+  // pending -> received/aborted -> parsed/degraded; always clear the timer.
+  // Bound both receiving headers and consuming the JSON body during builds.
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), LESSON_REST_TIMEOUT_MS)
   try {
     const response = await fetch(
       `${
         process.env.NEXT_PUBLIC_AUTH_DOMAIN
       }/api/v1/lessons/${encodeURIComponent(slug)}`,
       // Never forward a viewer token or cookies to the public fallback.
-      {credentials: 'omit'},
+      {credentials: 'omit', signal: controller.signal},
     )
     if (!response.ok) return {metadata: {}, status: response.status}
     const parsed = publicLesson.safeParse(await response.json())
@@ -65,5 +71,7 @@ export async function loadPublicLessonFromRest(slug: string) {
     }
   } catch {
     return {metadata: {}, status: null}
+  } finally {
+    clearTimeout(timeout)
   }
 }

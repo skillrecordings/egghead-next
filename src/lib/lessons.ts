@@ -25,6 +25,13 @@ export const LESSON_NOT_FOUND_MESSAGE = 'Unable to lookup lesson metadata'
 export const isLessonNotFoundError = (error: unknown) =>
   error instanceof Error && error.message.startsWith(LESSON_NOT_FOUND_MESSAGE)
 
+export class LessonMetadataUnavailableError extends Error {
+  constructor() {
+    super('Lesson metadata sources unavailable')
+    this.name = 'LessonMetadataUnavailableError'
+  }
+}
+
 // Matches the legacy fallback used to coalesce onto collection
 // images. Restored here so legacy lessons whose rails collection lacks an
 // image don't ship `null` to `next/legacy/image` during prerender.
@@ -197,7 +204,14 @@ export async function loadLessonMetadataFromGraphQL(
 
     // A failed GraphQL transport is not proof that the lesson is missing.
     // REST has an independent public shell; never cache 403/429/5xx as misses.
-    const fallback = await loadPublicLessonFromRest(slug)
+    const status = graphQLErrorStatus(e)
+    // REST shares Rails' rate limit. A 429 must not fan out to a second
+    // request; only forbidden, server and transport failures can use REST.
+    const allowRest =
+      status === undefined || status === 403 || (status >= 500 && status <= 599)
+    const fallback = allowRest
+      ? await loadPublicLessonFromRest(slug)
+      : {metadata: {}, status: null}
     const failure: MetadataFailure = {
       graphql_status: graphQLErrorStatus(e) ?? null,
       rest_status: fallback.status,
@@ -220,6 +234,7 @@ export async function loadLessonMetadataFromGraphQL(
 type LoadLessonOptions = {
   includeComments?: boolean
   allowRuntimeCaches?: boolean
+  onMetadataDegraded?: () => void
 }
 
 export async function loadLesson(
@@ -286,6 +301,8 @@ export async function loadLesson(
     ),
   ])
 
+  if (metadataFailure) options.onMetadataDegraded?.()
+
   if (metadataFailure || commentsFailure) {
     logEvent(
       'warn',
@@ -332,9 +349,40 @@ export async function loadLesson(
   /*************************************
    * Merge All Lesson Metadata Together
    * ***********************************/
-  // rails GraphQL is the base; Course Builder overrides take highest precedence
+  // The CB loader returns overrides, not a complete Rails-shaped resource.
+  // Supply the public shell identity when Rails is unavailable; otherwise a
+  // real CB record would still fail the final slug check. Keep access gated.
+  const metadataBase =
+    !lessonMetadataFromGraphQL?.slug && lessonMetadataFromCourseBuilder
+      ? {
+          id: slug,
+          slug,
+          path: `/lessons/${slug}`,
+          title: lessonMetadataFromCourseBuilder.title || slug,
+          description: '',
+          duration: 0,
+          completed: false,
+          free_forever: false,
+          tags: [],
+          primary_tag: null,
+          instructor: null,
+          collection: null,
+          thumb_url: DEFAULT_COURSE_IMAGE_URL,
+          published_at: null,
+          transcript: null,
+          transcript_url: null,
+          subtitles_url: null,
+          media_url: null,
+          hls_url: null,
+          dash_url: null,
+          download_url: null,
+          lesson_view_url: null,
+        }
+      : lessonMetadataFromGraphQL
+
+  // rails/public shell is the base; CB overrides take highest precedence.
   let lessonMetadata = mergeLessonMetadata(
-    lessonMetadataFromGraphQL,
+    metadataBase,
     lessonMetadataFromCourseBuilderWithCourse,
   )
 
@@ -369,7 +417,7 @@ export async function loadLesson(
   if (isEmpty(lessonMetadata.slug)) {
     if (metadataFailure && metadataFailure.rest_status !== 404) {
       // Transport/auth/rate-limit failures must not become a cached page 404.
-      throw new Error('Lesson metadata sources unavailable')
+      throw new LessonMetadataUnavailableError()
     }
     throw new Error(`${LESSON_NOT_FOUND_MESSAGE} (slug: ${slug})`)
   }
