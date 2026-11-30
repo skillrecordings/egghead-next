@@ -5,6 +5,7 @@ import {useMachine} from '@xstate/react'
 import {lessonMachine} from '@/machines/lesson-machine'
 import {
   isLessonNotFoundError,
+  LessonMetadataUnavailableError,
   loadLesson,
   toSharedLessonPayload,
 } from '@/lib/lessons'
@@ -137,13 +138,19 @@ export const getStaticProps: GetStaticProps = withHeaderBannerStaticProps(
       suppress_info_logs: true,
     }
 
+    let metadataDegraded = false
     try {
       const initialLesson: LessonResource | undefined = await loadLesson(
         lessonSlug,
         undefined,
         false,
         logContext,
-        {includeComments: false},
+        {
+          includeComments: false,
+          onMetadataDegraded: () => {
+            metadataDegraded = true
+          },
+        },
       )
 
       if (!initialLesson?.slug) {
@@ -215,9 +222,16 @@ export const getStaticProps: GetStaticProps = withHeaderBannerStaticProps(
           // viewer-gated lesson_view_url in it.
           initialLesson: toSharedLessonPayload(initialLesson),
         },
-        revalidate: LESSON_REVALIDATE_SECONDS,
+        revalidate: metadataDegraded ? 60 : LESSON_REVALIDATE_SECONDS,
       }
     } catch (error) {
+      if (error instanceof LessonMetadataUnavailableError) {
+        // A failed public fallback must not abort the full prerender. Keep
+        // this absence short-lived so ISR can recover when upstream does.
+        // loadLesson already emitted the single structured degradation event.
+        return {notFound: true, revalidate: 60}
+      }
+
       if (isLessonNotFoundError(error)) {
         logLessonStaticPropsRender({
           lessonSlug,
