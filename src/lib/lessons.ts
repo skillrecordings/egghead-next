@@ -13,6 +13,7 @@ import {
 import {logEvent, timeEvent, type LogContext} from '@/utils/structured-log'
 import {getRedis} from '@/lib/upstash-redis'
 import {loadPublicLessonFromRest} from './lesson-rest-metadata'
+import {publicLessonRelations} from './lesson-public-relations'
 
 const GRAPHQL_LESSON_MISS_CACHE_PREFIX = 'graphql:lesson:miss'
 const GRAPHQL_LESSON_MISS_TTL_SECONDS = 60 * 60 * 6 // 6 hours
@@ -386,8 +387,19 @@ export async function loadLesson(
     lessonMetadataFromCourseBuilderWithCourse,
   )
 
+  const metadataIsDegraded =
+    !!metadataFailure || !lessonMetadataFromGraphQL?.slug
+  if (metadataIsDegraded) {
+    // Sanitize relations even if this lesson is free: its course can contain
+    // other paid lessons, and no nested object should pass through wholesale.
+    lessonMetadata = {
+      ...lessonMetadata,
+      ...publicLessonRelations(lessonMetadata),
+    }
+  }
+
   if (
-    (metadataFailure || !lessonMetadataFromGraphQL?.slug) &&
+    metadataIsDegraded &&
     lessonMetadataFromCourseBuilder?.free_forever !== true
   ) {
     // CB overrides can contain paid text and download targets. Without Rails

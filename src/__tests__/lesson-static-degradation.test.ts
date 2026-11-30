@@ -1,6 +1,9 @@
 import {getStaticProps} from '@/pages/lessons/[slug]'
 import {getGraphQLClient} from '@/utils/configured-graphql-client'
-import {getCourseBuilderLesson} from '@/lib/get-course-builder-metadata'
+import {
+  getCourseBuilderLesson,
+  getCourseBuilderLessonCourse,
+} from '@/lib/get-course-builder-metadata'
 import {getRedis} from '@/lib/upstash-redis'
 
 jest.mock('@/utils/configured-graphql-client', () => ({
@@ -55,6 +58,7 @@ beforeEach(() => {
   ;(getRedis as jest.Mock).mockReturnValue(redis)
   ;(getGraphQLClient as jest.Mock).mockReturnValue({request})
   ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue(null)
+  ;(getCourseBuilderLessonCourse as jest.Mock).mockResolvedValue(null)
   request.mockRejectedValue({response: {status: 429}})
 })
 afterEach(() => {
@@ -205,6 +209,66 @@ test.each([429, 403])(
     expect(lesson).not.toHaveProperty('muxAssetId')
     expect(lesson).not.toHaveProperty('download_url')
     expect(JSON.stringify(props)).not.toContain('PAID_')
+  },
+)
+
+test.each([false, true])(
+  'degraded CB collection strips other paid lessons even when the current lesson is free=%s',
+  async (free) => {
+    ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue({
+      title: 'Current lesson',
+      free_forever: free,
+    })
+    ;(getCourseBuilderLessonCourse as jest.Mock).mockResolvedValue({
+      id: 'public-course-id',
+      slug: 'public-course',
+      title: 'Public course',
+      type: 'playlist',
+      transcript: 'PAID_COURSE_TRANSCRIPT',
+      muxPlaybackId: 'PAID_COURSE_PLAYBACK',
+      download_url: 'https://example.invalid/PAID_COURSE_DOWNLOAD',
+      instructor: {
+        full_name: 'Public name',
+        transcript: 'PAID_INSTRUCTOR_TRANSCRIPT',
+      },
+      lessons: [
+        {slug: 'current-lesson', title: 'Current lesson', duration: 12},
+        {
+          id: 'paid-id',
+          slug: 'other-paid-lesson',
+          title: 'Other lesson',
+          duration: 34,
+          transcript: 'PAID_NESTED_TRANSCRIPT',
+          muxPlaybackId: 'PAID_NESTED_PLAYBACK',
+          muxAssetId: 'PAID_NESTED_ASSET',
+          download_url: 'https://example.invalid/PAID_NESTED_DOWNLOAD',
+          metadata: {transcript: 'PAID_DEEPLY_NESTED_TRANSCRIPT'},
+        },
+      ],
+    })
+    const result = await generate('current-lesson')
+    expect(result).toMatchObject({
+      props: {
+        initialLesson: {
+          collection: {
+            id: 'public-course-id',
+            slug: 'public-course',
+            title: 'Public course',
+            lessons: [
+              {slug: 'current-lesson', title: 'Current lesson', duration: 12},
+              {
+                id: 'paid-id',
+                slug: 'other-paid-lesson',
+                title: 'Other lesson',
+                duration: 34,
+              },
+            ],
+          },
+        },
+      },
+      revalidate: 60,
+    })
+    expect(JSON.stringify(result)).not.toContain('PAID_')
   },
 )
 
