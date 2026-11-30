@@ -16,14 +16,6 @@ import {
   SEND_FEEDBACK_EMAIL_EVENT,
   FeedbackEmail,
 } from './events/send-feedback-email'
-import {
-  RECEIVED_TRANSLOADIT_NOTIFICATION_EVENT,
-  ReceivedTransloaditNotification,
-} from './events/received-transloadit-notification'
-import {
-  VERIFIED_TRANSLOADIT_NOTIFICATION_EVENT,
-  VerifiedTransloaditNotification,
-} from './events/verified-transloadit-notification'
 import {STRIPE_WEBHOOK_EVENT, StripeWebhook} from './events/stripe-webhook'
 import {
   LIFETIME_PURCHASE_EVENT,
@@ -59,8 +51,6 @@ type Events = {
   [INDEX_LESSONS_FOREVER]: IndexLessonsForever
   [SEND_SLACK_MESSAGE_EVENT]: SlackMessage
   [SEND_FEEDBACK_EMAIL_EVENT]: FeedbackEmail
-  [RECEIVED_TRANSLOADIT_NOTIFICATION_EVENT]: ReceivedTransloaditNotification
-  [VERIFIED_TRANSLOADIT_NOTIFICATION_EVENT]: VerifiedTransloaditNotification
   [COURSE_UNPUBLISHED_EVENT]: CourseUnpublished
   [CUSTOMER_IO_IDENTIFY_EVENT]: CustomerIoIdentify
   [WORKSHOP_QUOTE_REQUEST_EVENT]: WorkshopQuoteRequest

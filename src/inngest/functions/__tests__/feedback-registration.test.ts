@@ -31,3 +31,21 @@ it('serves only the authenticated feedback event, not legacy feedback', () => {
     })
   }
 })
+
+it.each(['send-feedback-email', 'handle-transloadit-notification'])(
+  'does not serve retired function %s',
+  (id) => {
+    expect(inngestConfig.functions.map((fn) => fn.id())).not.toContain(id)
+  },
+)
+
+it.each([
+  'transloadit/notification-received',
+  'transloadit/notification-verified',
+])('does not serve any function for the retired event %s', (event) => {
+  for (const fn of inngestConfig.functions) {
+    expect(fn.opts).not.toMatchObject({
+      triggers: expect.arrayContaining([expect.objectContaining({event})]),
+    })
+  }
+})
