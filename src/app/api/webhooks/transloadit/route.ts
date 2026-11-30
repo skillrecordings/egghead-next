@@ -1,19 +1,32 @@
 import {NextRequest, NextResponse} from 'next/server'
 import {inngest} from '@/inngest/inngest.server'
 import {RECEIVED_TRANSLOADIT_NOTIFICATION_EVENT} from '@/inngest/events/received-transloadit-notification'
-import {withAppApiLogging} from '@/lib/logging'
+import {logEvent} from '@/utils/structured-log'
+import {verifyTransloaditSignature} from './verify-signature'
 
-async function _POST(req: NextRequest) {
+export async function POST(req: NextRequest) {
+  const formData = await req.formData().catch(() => null)
+  const transloadit = formData?.get('transloadit')
+  const signature =
+    req.headers.get('Transloadit-Signature') ?? formData?.get('signature')
+  const secret = process.env.TRANSLOADIT_SECRET
+
+  if (
+    typeof transloadit !== 'string' ||
+    typeof signature !== 'string' ||
+    !verifyTransloaditSignature(transloadit, signature, secret)
+  ) {
+    logEvent('warn', 'transloadit.webhook_rejected', {
+      reason: secret ? 'invalid_signature' : 'missing_secret',
+      status: 401,
+    })
+    return NextResponse.json({success: false}, {status: 401})
+  }
+
   try {
-    let formData = await req.formData()
-    let data = {
-      transloadit: formData.get('transloadit'),
-      signature: formData.get('signature'),
-    }
-
     await inngest.send({
       name: RECEIVED_TRANSLOADIT_NOTIFICATION_EVENT,
-      data,
+      data: {transloadit, signature},
     })
 
     // Preserves the original notification that Transloadit sends to rails
@@ -25,16 +38,13 @@ async function _POST(req: NextRequest) {
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
         },
         body: new URLSearchParams({
-          transloadit: data.transloadit?.toString() ?? '',
+          transloadit,
           api_key: process.env.TRANSLOADIT_BOT_TOKEN ?? '',
         }),
       },
     )
-
-    return NextResponse.json({success: true}, {status: 200})
-  } catch (e) {
-    console.error(e)
-    return NextResponse.json({success: true}, {status: 200})
+  } catch {
+    logEvent('error', 'transloadit.webhook_dispatch_failed', {})
   }
+  return NextResponse.json({success: true}, {status: 200})
 }
-export const POST = withAppApiLogging(_POST)
