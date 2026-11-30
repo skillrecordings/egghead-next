@@ -1,4 +1,10 @@
 import {router, baseProcedure} from '../trpc'
+import {TRPCError} from '@trpc/server'
+import {
+  checkoutSessionIdSchema,
+  checkoutCustomerId,
+  stripeRequest,
+} from '../stripe-input'
 import {z} from 'zod'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
@@ -22,20 +28,19 @@ export const stripeRouter = router({
   checkoutSessionById: baseProcedure
     .input(
       z.object({
-        checkoutSessionId: z.string(),
+        checkoutSessionId: checkoutSessionIdSchema,
       }),
     )
     .query(async ({input, ctx}) => {
-      const session = await stripe.checkout.sessions.retrieve(
-        input.checkoutSessionId,
+      const session = await stripeRequest(() =>
+        stripe.checkout.sessions.retrieve(input.checkoutSessionId),
       )
 
-      if (!session)
-        throw new Error(`no session loaded for ${input.checkoutSessionId}`)
+      if (!session) throw new TRPCError({code: 'NOT_FOUND'})
 
-      const customer = (await stripe.customers.retrieve(
-        session.customer as string,
-      )) as Stripe.Customer
+      const customer = await stripeRequest(() =>
+        stripe.customers.retrieve(checkoutCustomerId(session.customer)),
+      )
 
       // The session id is the buyer's post-checkout capability (it sits in
       // the success URL), so return only what the confirm pages render.
@@ -47,7 +52,7 @@ export const stripeRouter = router({
   postCheckoutDetails: baseProcedure
     .input(
       z.object({
-        checkoutSessionId: z.string(),
+        checkoutSessionId: checkoutSessionIdSchema,
       }),
     )
     .query(async ({input, ctx}) => {

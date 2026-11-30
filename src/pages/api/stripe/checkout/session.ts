@@ -1,30 +1,48 @@
 import {NextApiRequest, NextApiResponse} from 'next'
+import {TRPCError} from '@trpc/server'
 import {withPagesApiLogging} from '@/lib/logging'
-
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
+import {stripe} from '@/utils/stripe'
+import {
+  checkoutSessionIdSchema,
+  checkoutCustomerId,
+  stripeRequest,
+} from '@/server/stripe-input'
 
 const StripeCheckoutSession = async (
   req: NextApiRequest,
   res: NextApiResponse,
 ) => {
   if (req.method === 'GET') {
+    const input = checkoutSessionIdSchema.safeParse(req.query.session_id)
+    if (!input.success) return res.status(400).end()
+
     try {
-      if (!req.query.session_id) throw new Error('no session id')
-      const session = await stripe.checkout.sessions.retrieve(
-        req.query.session_id,
-        {expand: ['customer']},
+      const session = await stripeRequest(() =>
+        stripe.checkout.sessions.retrieve(input.data, {expand: ['customer']}),
       )
-      if (!session)
-        throw new Error(`no session loaded for ${req.query.session_id}`)
+      if (!session) return res.status(404).end()
+      checkoutCustomerId(session.customer)
+      const customer = session.customer
+      if (!customer || typeof customer === 'string') {
+        throw new TRPCError({code: 'BAD_REQUEST'})
+      }
+      if (customer.deleted) return res.status(404).end()
 
       res.status(200).json({
-        email: session.customer.email,
-        amount: session.amount_total / 100,
+        email: customer.email,
+        amount: (session.amount_total ?? 0) / 100,
         status: session.payment_status,
       })
     } catch (error) {
-      console.error(JSON.stringify(error))
-      res.status(500).end()
+      // The API logging wrapper records the status once. Never log the Stripe
+      // error object: it may contain customer data and request parameters.
+      const status =
+        error instanceof TRPCError && error.code === 'NOT_FOUND'
+          ? 404
+          : error instanceof TRPCError && error.code === 'BAD_REQUEST'
+          ? 400
+          : 500
+      res.status(status).end()
     }
   } else {
     res.statusCode = 404
