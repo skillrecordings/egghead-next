@@ -338,9 +338,6 @@ importers:
       libhoney:
         specifier: 2.3.0
         version: 2.3.0
-      liquidjs:
-        specifier: ^10.10.2
-        version: 10.24.0
       load-egghead-notes-mdx-url:
         specifier: ^0.1.1
         version: 0.1.1(encoding@0.1.13)
@@ -9754,11 +9751,6 @@ packages:
 
   lint-staged@11.2.6:
     resolution: {integrity: sha512-Vti55pUnpvPE0J9936lKl0ngVeTdSZpEdTNhASbkaWX7J5R9OEifo1INBGQuGW4zmy6OG+TcWPJ3m5yuy5Q8Tg==}
-    hasBin: true
-
-  liquidjs@10.24.0:
-    resolution: {integrity: sha512-TAUNAdgwaAXjjcUFuYVJm9kOVH7zc0mTKxsG9t9Lu4qdWjB2BEblyVIYpjWcmJLMGgiYqnGNJjpNMHx0gp/46A==}
-    engines: {node: '>=16'}
     hasBin: true
 
   listr-silent-renderer@1.1.1:
@@ -24657,10 +24649,6 @@ snapshots:
       string-argv: 0.3.1
       stringify-object: 3.3.0
       supports-color: 8.1.1
-
-  liquidjs@10.24.0:
-    dependencies:
-      commander: 10.0.1
 
   listr-silent-renderer@1.1.1: {}
 

@@ -2,6 +2,7 @@ import {inngest} from '@/inngest/inngest.server'
 import {muxVideoAssetCreated} from '@/inngest/functions/mux/mux-webhooks-handlers'
 import {indexLessonsForever} from '@/inngest/functions/index-lessons'
 import {sendSlackMessage} from '@/inngest/functions/send-slack-message'
+import {sendFeedbackEmail} from '@/inngest/functions/send-feedback-email'
 import {handleTransloaditNotification} from '@/inngest/functions/handle-transloadit-notification'
 import {stripeWebhookCheckoutSessionCompleted} from './functions/stripe-webhook-handlers'
 import {lifetimePurchase} from '@/inngest/functions/lifetime-purchase'
@@ -29,7 +30,7 @@ export const inngestConfig = {
     muxVideoAssetCreated,
     indexLessonsForever,
     sendSlackMessage,
-    // sendFeedbackEmail is unregistered: sec-20261130-179 (Liquid on visitor text).
+    sendFeedbackEmail,
     handleTransloaditNotification,
     test,
     ...stripeWebhookFunctions,
