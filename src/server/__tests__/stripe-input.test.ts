@@ -1,7 +1,8 @@
 import {stripeRouter} from '../routers/stripe'
 import {subscriptionDetailsRouter} from '../routers/subscription-detail'
 import {stripe} from '@/utils/stripe'
-import {viewerStripeCustomers} from '../stripe-ownership'
+import {loadCurrentUser, loadUserAccounts} from '@/lib/users'
+import {fetchRequestHandler} from '@trpc/server/adapters/fetch'
 import {checkoutSessionIdSchema, stripeCustomerIdSchema} from '../stripe-input'
 import handler from '@/pages/api/stripe/checkout/session'
 import type {NextApiRequest, NextApiResponse} from 'next'
@@ -17,11 +18,10 @@ jest.mock('@/lib/feature-flags', () => ({getFeatureFlag: jest.fn()}))
 jest.mock('@/utils/stripe-customer', () => ({
   findStripeCustomerIdByEmail: jest.fn(),
 }))
-jest.mock('../stripe-ownership', () => ({
-  ...jest.requireActual('../stripe-ownership'),
-  viewerStripeCustomers: jest.fn(),
+jest.mock('@/lib/users', () => ({
+  loadCurrentUser: jest.fn(),
+  loadUserAccounts: jest.fn(),
 }))
-jest.mock('@/lib/users', () => ({}))
 jest.mock('@/lib/logging', () => ({withPagesApiLogging: (fn: unknown) => fn}))
 
 const sessionId = 'cs_test_example123'
@@ -50,10 +50,10 @@ beforeEach(() => {
   jest.clearAllMocks()
   jest.spyOn(console, 'error').mockImplementation(() => {})
   jest.spyOn(console, 'log').mockImplementation(() => {})
-  ;(viewerStripeCustomers as jest.Mock).mockResolvedValue({
-    userId: 1,
-    customerIds: new Set([customerId]),
-  })
+  ;(loadCurrentUser as jest.Mock).mockResolvedValue({id: 1})
+  ;(loadUserAccounts as jest.Mock).mockResolvedValue([
+    {stripe_customer_id: customerId},
+  ])
 })
 afterEach(() => jest.restoreAllMocks())
 
@@ -91,7 +91,8 @@ test.each([
     await expect(
       subscriptions.forStripeCustomerId({stripeCustomerId} as any),
     ).rejects.toMatchObject({code: 'BAD_REQUEST'})
-    expect(viewerStripeCustomers).not.toHaveBeenCalled()
+    expect(loadCurrentUser).not.toHaveBeenCalled()
+    expect(loadUserAccounts).not.toHaveBeenCalled()
     expect(portal).not.toHaveBeenCalled()
   },
 )
@@ -126,7 +127,11 @@ test('owned missing customer becomes NOT_FOUND after ownership check', async () 
   await expect(
     subscriptions.forStripeCustomerId({stripeCustomerId: customerId}),
   ).rejects.toMatchObject({code: 'NOT_FOUND'})
-  expect(viewerStripeCustomers).toHaveBeenCalledWith('test-token')
+  expect(loadCurrentUser).toHaveBeenCalledWith('test-token')
+  expect(loadUserAccounts).toHaveBeenCalledWith({
+    token: 'test-token',
+    user_id: 1,
+  })
 })
 
 test('unowned customer never reaches Stripe', async () => {
@@ -175,4 +180,69 @@ test('API rejects missing or repeated query parameters', async () => {
     expect((await api(input)).status).toHaveBeenCalledWith(400)
   }
   expect(retrieve).not.toHaveBeenCalled()
+})
+
+async function subscriptionHttp(stripeCustomerId: string, userToken?: string) {
+  const input = encodeURIComponent(JSON.stringify({json: {stripeCustomerId}}))
+  const response = await fetchRequestHandler({
+    endpoint: '/api/trpc',
+    req: new Request(
+      `https://example.invalid/api/trpc/forStripeCustomerId?input=${input}`,
+    ),
+    router: subscriptionDetailsRouter,
+    createContext: () => ({userToken} as any),
+  })
+  const body = await response.json()
+  return {
+    status: response.status,
+    code: body.error?.json?.data?.code,
+    message: body.error?.json?.message,
+    httpStatus: body.error?.json?.data?.httpStatus,
+  }
+}
+
+test('real viewer resolution preserves anonymous HTTP 401 for well-formed ids', async () => {
+  for (const stripeCustomerId of [customerId, 'cus_nonexistent123']) {
+    expect(await subscriptionHttp(stripeCustomerId)).toEqual({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message: 'UNAUTHORIZED',
+      httpStatus: 401,
+    })
+  }
+  expect(loadCurrentUser).not.toHaveBeenCalled()
+  expect(loadUserAccounts).not.toHaveBeenCalled()
+  expect(portal).not.toHaveBeenCalled()
+  expect(customers).not.toHaveBeenCalled()
+})
+
+test('real ownership path gives the same HTTP 404 for existing non-owned and nonexistent ids', async () => {
+  const existingNonOwned = 'cus_other123'
+  // Model an existing customer which would succeed if authorization reached
+  // Stripe. Neither this nor the missing id may reach the provider.
+  portal.mockImplementation(async ({customer}: {customer: string}) => {
+    if (customer === existingNonOwned)
+      return {url: 'https://example.invalid/portal'}
+    throw Object.assign(new Error('Missing customer'), {
+      code: 'resource_missing',
+    })
+  })
+  const existing = await subscriptionHttp(existingNonOwned, 'test-token')
+  const missing = await subscriptionHttp('cus_nonexistent123', 'test-token')
+  expect(existing).toEqual({
+    status: 404,
+    code: 'NOT_FOUND',
+    message: 'NOT_FOUND',
+    httpStatus: 404,
+  })
+  expect(missing).toEqual(existing)
+  expect(loadCurrentUser).toHaveBeenCalledTimes(2)
+  expect(loadCurrentUser).toHaveBeenCalledWith('test-token')
+  expect(loadUserAccounts).toHaveBeenCalledTimes(2)
+  expect(loadUserAccounts).toHaveBeenCalledWith({
+    token: 'test-token',
+    user_id: 1,
+  })
+  expect(portal).not.toHaveBeenCalled()
+  expect(customers).not.toHaveBeenCalled()
 })
