@@ -1,4 +1,5 @@
 import {router, baseProcedure} from '../trpc'
+import {TRPCError} from '@trpc/server'
 import {z} from 'zod'
 import {stripeCustomerIdSchema, stripeRequest} from '../stripe-input'
 import {stripe} from '../../utils/stripe'
@@ -13,11 +14,12 @@ export const subscriptionDetailsRouter = router({
   forStripeCustomerId: baseProcedure
     .input(
       z.object({
-        stripeCustomerId: stripeCustomerIdSchema,
+        stripeCustomerId: stripeCustomerIdSchema.optional(),
       }),
     )
     .query(async ({input, ctx}) => {
       const {stripeCustomerId} = input
+      if (!stripeCustomerId) throw new TRPCError({code: 'BAD_REQUEST'})
 
       const viewer = await viewerStripeCustomers(ctx?.userToken)
       assertOwnsStripeCustomer(viewer, stripeCustomerId)
