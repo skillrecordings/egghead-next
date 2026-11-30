@@ -94,10 +94,12 @@ test.each([403, 500, 502])(
       title: publicRest.title,
       description: publicRest.summary,
       comments: [],
-      transcript: null,
-      hls_url: null,
+      free_forever: false,
       lesson_view_url: null,
     })
+    expect(lesson).not.toHaveProperty('transcript')
+    expect(lesson).not.toHaveProperty('hls_url')
+    expect(lesson).not.toHaveProperty('download_url')
     expect(lesson.instructor).not.toHaveProperty('email')
     expect(lesson.tags[0]).not.toHaveProperty('private')
     expect(lesson).not.toHaveProperty('casting_words_order')
@@ -261,7 +263,6 @@ test('available Course Builder data supplies a complete public shell during a 42
     title: 'CB title',
     description: 'CB body',
     free_forever: false,
-    hls_url: null,
     lesson_view_url: null,
   })
   expect(onMetadataDegraded).toHaveBeenCalledTimes(1)

@@ -170,6 +170,63 @@ test('malformed REST 200 degrades to a short-lived notFound, then can recover', 
   expect(redis.set).not.toHaveBeenCalled()
 })
 
+test.each([429, 403])(
+  'degraded paid CB props after GraphQL %i contain no transcript, playback id or download',
+  async (status) => {
+    request.mockRejectedValue({response: {status}})
+    fetchRest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 1,
+        slug: 'paid-cb-shell',
+        title: 'Public REST title',
+      }),
+    })
+    ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue({
+      title: 'Public CB title',
+      description: 'Public CB summary',
+      transcript: 'PAID_TRANSCRIPT_SENTINEL',
+      muxPlaybackId: 'PAID_PLAYBACK_SENTINEL',
+      muxAssetId: 'PAID_ASSET_SENTINEL',
+      download_url: 'https://example.invalid/PAID_DOWNLOAD_SENTINEL',
+      // CB has not positively established that this lesson is free.
+    })
+    const result = await generate('paid-cb-shell')
+    expect(result).toMatchObject({
+      props: {initialLesson: {title: 'Public CB title', free_forever: false}},
+      revalidate: 60,
+    })
+    if (!('props' in result)) throw new Error('Expected public shell props')
+    const props = await result.props
+    const lesson = props.initialLesson
+    expect(lesson).not.toHaveProperty('transcript')
+    expect(lesson).not.toHaveProperty('muxPlaybackId')
+    expect(lesson).not.toHaveProperty('muxAssetId')
+    expect(lesson).not.toHaveProperty('download_url')
+    expect(JSON.stringify(props)).not.toContain('PAID_')
+  },
+)
+
+test('only a positively free CB lesson can retain public text and download fields in degraded props', async () => {
+  ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue({
+    title: 'Free CB title',
+    free_forever: true,
+    transcript: 'Public free transcript',
+    download_url: '/api/lessons/free-cb-shell/download',
+  })
+  await expect(generate('free-cb-shell')).resolves.toMatchObject({
+    props: {
+      initialLesson: {
+        free_forever: true,
+        transcript: 'Public free transcript',
+        download_url: '/api/lessons/free-cb-shell/download',
+      },
+    },
+    revalidate: 60,
+  })
+})
+
 test('an unrelated programming error still fails rather than being hidden as absent metadata', async () => {
   request.mockResolvedValue({
     lesson: {slug: 'bad-cb-data', title: 'Rails title'},

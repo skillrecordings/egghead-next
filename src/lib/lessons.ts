@@ -386,6 +386,36 @@ export async function loadLesson(
     lessonMetadataFromCourseBuilderWithCourse,
   )
 
+  if (
+    (metadataFailure || !lessonMetadataFromGraphQL?.slug) &&
+    lessonMetadataFromCourseBuilder?.free_forever !== true
+  ) {
+    // CB overrides can contain paid text and download targets. Without Rails
+    // metadata or positive CB proof of free access, expose only public shell
+    // fields, not a spread-minus-known-secrets that can grow new leaks later.
+    lessonMetadata = {
+      id: lessonMetadata.id,
+      slug: lessonMetadata.slug,
+      path: lessonMetadata.path,
+      title: lessonMetadata.title,
+      description: lessonMetadata.description,
+      instructor: lessonMetadata.instructor,
+      collection: lessonMetadata.collection,
+      tags: lessonMetadata.tags,
+      primary_tag: lessonMetadata.primary_tag,
+      duration: lessonMetadata.duration,
+      thumb_url: lessonMetadata.thumb_url,
+      icon_url: lessonMetadata.icon_url,
+      created_at: lessonMetadata.created_at,
+      updated_at: lessonMetadata.updated_at,
+      published_at: lessonMetadata.published_at,
+      ogImage: lessonMetadata.ogImage,
+      completed: false,
+      free_forever: false,
+      lesson_view_url: null,
+    }
+  }
+
   lessonMetadata = convertUndefinedValuesToNull(lessonMetadata)
 
   // Ensure the collection always has a non-null square_cover_480_url so
