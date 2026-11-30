@@ -1,0 +1,178 @@
+import {stripeRouter} from '../routers/stripe'
+import {subscriptionDetailsRouter} from '../routers/subscription-detail'
+import {stripe} from '@/utils/stripe'
+import {viewerStripeCustomers} from '../stripe-ownership'
+import {checkoutSessionIdSchema, stripeCustomerIdSchema} from '../stripe-input'
+import handler from '@/pages/api/stripe/checkout/session'
+import type {NextApiRequest, NextApiResponse} from 'next'
+
+jest.mock('@/utils/stripe', () => ({
+  stripe: {
+    checkout: {sessions: {retrieve: jest.fn()}},
+    customers: {retrieve: jest.fn()},
+    billingPortal: {sessions: {create: jest.fn()}},
+  },
+}))
+jest.mock('@/lib/feature-flags', () => ({getFeatureFlag: jest.fn()}))
+jest.mock('@/utils/stripe-customer', () => ({
+  findStripeCustomerIdByEmail: jest.fn(),
+}))
+jest.mock('../stripe-ownership', () => ({
+  ...jest.requireActual('../stripe-ownership'),
+  viewerStripeCustomers: jest.fn(),
+}))
+jest.mock('@/lib/users', () => ({}))
+jest.mock('@/lib/logging', () => ({withPagesApiLogging: (fn: unknown) => fn}))
+
+const sessionId = 'cs_test_example123'
+const customerId = 'cus_example123'
+const context = {userToken: 'test-token'} as any
+const caller = stripeRouter.createCaller(context)
+const subscriptions = subscriptionDetailsRouter.createCaller(context)
+const retrieve = stripe.checkout.sessions.retrieve as jest.Mock
+const customers = stripe.customers.retrieve as jest.Mock
+const portal = stripe.billingPortal.sessions.create as jest.Mock
+
+async function api(session_id: unknown) {
+  const res = {
+    status: jest.fn().mockReturnThis(),
+    end: jest.fn(),
+    json: jest.fn(),
+  }
+  await handler(
+    {method: 'GET', query: {session_id}} as NextApiRequest,
+    res as unknown as NextApiResponse,
+  )
+  return res
+}
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  jest.spyOn(console, 'log').mockImplementation(() => {})
+  ;(viewerStripeCustomers as jest.Mock).mockResolvedValue({
+    userId: 1,
+    customerIds: new Set([customerId]),
+  })
+})
+afterEach(() => jest.restoreAllMocks())
+
+test.each([
+  '',
+  'bogus',
+  'cs_',
+  'cus_wrong',
+  'cs_has spaces',
+  'cs_' + 'x'.repeat(253),
+])('checkout input rejects %s before Stripe', async (checkoutSessionId) => {
+  expect(checkoutSessionIdSchema.safeParse(checkoutSessionId).success).toBe(
+    false,
+  )
+  await expect(
+    caller.checkoutSessionById({checkoutSessionId}),
+  ).rejects.toMatchObject({code: 'BAD_REQUEST'})
+  expect(retrieve).not.toHaveBeenCalled()
+  expect((await api(checkoutSessionId)).status).toHaveBeenCalledWith(400)
+})
+
+test.each([
+  undefined,
+  '',
+  'bogus',
+  'cus_',
+  'cs_test_wrong',
+  'cus_' + 'x'.repeat(252),
+])(
+  'customer input rejects %s before ownership or Stripe',
+  async (stripeCustomerId) => {
+    expect(stripeCustomerIdSchema.safeParse(stripeCustomerId).success).toBe(
+      false,
+    )
+    await expect(
+      subscriptions.forStripeCustomerId({stripeCustomerId} as any),
+    ).rejects.toMatchObject({code: 'BAD_REQUEST'})
+    expect(viewerStripeCustomers).not.toHaveBeenCalled()
+    expect(portal).not.toHaveBeenCalled()
+  },
+)
+
+test('Stripe resource_missing becomes NOT_FOUND / HTTP 404', async () => {
+  retrieve.mockRejectedValue({code: 'resource_missing'})
+  await expect(
+    caller.checkoutSessionById({checkoutSessionId: sessionId}),
+  ).rejects.toMatchObject({code: 'NOT_FOUND'})
+  expect((await api(sessionId)).status).toHaveBeenCalledWith(404)
+})
+
+test('customerless checkout becomes BAD_REQUEST / HTTP 400 without a customer lookup', async () => {
+  retrieve.mockResolvedValue({id: sessionId, customer: null})
+  await expect(
+    caller.checkoutSessionById({checkoutSessionId: sessionId}),
+  ).rejects.toMatchObject({code: 'BAD_REQUEST'})
+  expect(customers).not.toHaveBeenCalled()
+  expect((await api(sessionId)).status).toHaveBeenCalledWith(400)
+})
+
+test('missing checkout customer becomes NOT_FOUND', async () => {
+  retrieve.mockResolvedValue({id: sessionId, customer: customerId})
+  customers.mockRejectedValue({code: 'resource_missing'})
+  await expect(
+    caller.checkoutSessionById({checkoutSessionId: sessionId}),
+  ).rejects.toMatchObject({code: 'NOT_FOUND'})
+})
+
+test('owned missing customer becomes NOT_FOUND after ownership check', async () => {
+  portal.mockRejectedValue({code: 'resource_missing'})
+  await expect(
+    subscriptions.forStripeCustomerId({stripeCustomerId: customerId}),
+  ).rejects.toMatchObject({code: 'NOT_FOUND'})
+  expect(viewerStripeCustomers).toHaveBeenCalledWith('test-token')
+})
+
+test('unowned customer never reaches Stripe', async () => {
+  await expect(
+    subscriptions.forStripeCustomerId({stripeCustomerId: 'cus_other123'}),
+  ).rejects.toMatchObject({code: 'NOT_FOUND'})
+  expect(portal).not.toHaveBeenCalled()
+})
+
+test('unexpected Stripe failures remain internal errors', async () => {
+  retrieve.mockRejectedValue(new Error('provider unavailable'))
+  await expect(
+    caller.checkoutSessionById({checkoutSessionId: sessionId}),
+  ).rejects.toMatchObject({code: 'INTERNAL_SERVER_ERROR'})
+  expect((await api(sessionId)).status).toHaveBeenCalledWith(500)
+})
+
+test('valid checkout keeps the response projection', async () => {
+  retrieve.mockResolvedValue({
+    id: sessionId,
+    customer: {id: customerId, email: 'buyer@example.invalid'},
+    amount_total: 2500,
+    payment_status: 'paid',
+  })
+  customers.mockResolvedValue({
+    id: customerId,
+    name: 'Buyer',
+    email: 'buyer@example.invalid',
+    metadata: {private: true},
+  })
+  const result = await caller.checkoutSessionById({
+    checkoutSessionId: sessionId,
+  })
+  expect(result.customer).not.toHaveProperty('metadata')
+  const response = await api(sessionId)
+  expect(response.status).toHaveBeenCalledWith(200)
+  expect(response.json).toHaveBeenCalledWith({
+    email: 'buyer@example.invalid',
+    amount: 25,
+    status: 'paid',
+  })
+})
+
+test('API rejects missing or repeated query parameters', async () => {
+  for (const input of [undefined, [sessionId, sessionId]]) {
+    expect((await api(input)).status).toHaveBeenCalledWith(400)
+  }
+  expect(retrieve).not.toHaveBeenCalled()
+})

@@ -1,5 +1,6 @@
 import {router, baseProcedure} from '../trpc'
 import {z} from 'zod'
+import {stripeCustomerIdSchema, stripeRequest} from '../stripe-input'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import isEmpty from 'lodash/isEmpty'
@@ -12,27 +13,29 @@ export const subscriptionDetailsRouter = router({
   forStripeCustomerId: baseProcedure
     .input(
       z.object({
-        stripeCustomerId: z.string().optional(),
+        stripeCustomerId: stripeCustomerIdSchema,
       }),
     )
     .query(async ({input, ctx}) => {
       const {stripeCustomerId} = input
 
-      if (!stripeCustomerId) throw new Error('no stripeCustomerId provided')
-
       const viewer = await viewerStripeCustomers(ctx?.userToken)
       assertOwnsStripeCustomer(viewer, stripeCustomerId)
 
-      const session = (await stripe.billingPortal.sessions.create({
-        customer: stripeCustomerId,
-        return_url: `${process.env.NEXT_PUBLIC_DEPLOYMENT_URL}/user/membership`,
-      })) as Stripe.BillingPortal.Session
+      const session = await stripeRequest(() =>
+        stripe.billingPortal.sessions.create({
+          customer: stripeCustomerId,
+          return_url: `${process.env.NEXT_PUBLIC_DEPLOYMENT_URL}/user/membership`,
+        }),
+      )
 
       if (!session) throw new Error(`no session loaded for ${stripeCustomerId}`)
 
-      const customer = (await stripe.customers.retrieve(stripeCustomerId, {
-        expand: ['default_source', 'subscriptions.data.latest_invoice'],
-      })) as Stripe.Customer
+      const customer = (await stripeRequest(() =>
+        stripe.customers.retrieve(stripeCustomerId, {
+          expand: ['default_source', 'subscriptions.data.latest_invoice'],
+        }),
+      )) as Stripe.Customer
 
       const balance = customer?.balance
 
