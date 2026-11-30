@@ -1,7 +1,7 @@
 import axios from '@/utils/configured-axios'
 import {getGraphQLClient} from '../utils/configured-graphql-client'
 import getAccessTokenFromCookie from '../utils/get-access-token-from-cookie'
-import {logEvent, timeEvent, type LogContext} from '@/utils/structured-log'
+import {logEvent, type LogContext} from '@/utils/structured-log'
 
 export type Comment = {
   title?: string
@@ -39,6 +39,7 @@ export async function loadLessonComments(
   slug: string,
   token?: string,
   logContext: LogContext = {},
+  options: {onFailure?: (error: unknown) => void} = {},
 ): Promise<GraphQLComment[]> {
   token = token || getAccessTokenFromCookie()
   const graphQLClient = getGraphQLClient(token)
@@ -68,13 +69,9 @@ export async function loadLessonComments(
     }
   `
 
+  const start = Date.now()
   try {
-    const {lesson_comments} = await timeEvent(
-      'lesson.loadLessonComments.graphql',
-      {slug},
-      async () => graphQLClient.request(query, variables),
-      logContext,
-    )
+    const {lesson_comments} = await graphQLClient.request(query, variables)
 
     logEvent(
       'info',
@@ -82,19 +79,22 @@ export async function loadLessonComments(
       {
         slug,
         comments_count: lesson_comments?.length ?? 0,
+        duration_ms: Date.now() - start,
       },
       logContext,
     )
     return lesson_comments
   } catch (e) {
-    logEvent(
-      'error',
-      'lesson.loadLessonComments.error',
-      {
-        slug,
-      },
-      logContext,
-    )
+    if (options.onFailure) {
+      options.onFailure(e)
+    } else {
+      logEvent(
+        'warn',
+        'lesson.loadLessonComments.error',
+        {slug, duration_ms: Date.now() - start},
+        logContext,
+      )
+    }
 
     return []
   }

@@ -12,6 +12,7 @@ import {
 } from '@/lib/get-course-builder-metadata'
 import {logEvent, timeEvent, type LogContext} from '@/utils/structured-log'
 import {getRedis} from '@/lib/upstash-redis'
+import {loadPublicLessonFromRest} from './lesson-rest-metadata'
 
 const GRAPHQL_LESSON_MISS_CACHE_PREFIX = 'graphql:lesson:miss'
 const GRAPHQL_LESSON_MISS_TTL_SECONDS = 60 * 60 * 6 // 6 hours
@@ -71,7 +72,7 @@ export const isGraphQL403 = (error: unknown) =>
   graphQLErrorStatus(error) === 403
 
 function isGraphQL404(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('Code: 404')
+  return graphQLErrorStatus(error) === 404
 }
 
 async function isGraphqlLessonMissCached(
@@ -121,8 +122,15 @@ async function cacheGraphqlLessonMiss(slug: string, logContext: LogContext) {
   }
 }
 
+type MetadataFailure = {
+  graphql_status: number | null
+  rest_status: number | null
+  rest_recovered: boolean
+}
+
 type LessonMetadataLoadOptions = {
   allowRuntimeCaches?: boolean
+  onFailure?: (failure: MetadataFailure) => void
 }
 
 export async function loadLessonMetadataFromGraphQL(
@@ -187,25 +195,25 @@ export async function loadLessonMetadataFromGraphQL(
       return {}
     }
 
-    logEvent(
-      'error',
-      'lesson.loadLessonMetadataFromGraphQL.graphql',
-      {
-        slug,
-        duration_ms: Date.now() - start,
-        ok: false,
-        error_message: e instanceof Error ? e.message : String(e),
-      },
-      logContext,
-    )
-    logEvent(
-      'warn',
-      'lesson.loadLessonMetadataFromGraphQL.error',
-      {slug},
-      logContext,
-    )
-
-    return {}
+    // A failed GraphQL transport is not proof that the lesson is missing.
+    // REST has an independent public shell; never cache 403/429/5xx as misses.
+    const fallback = await loadPublicLessonFromRest(slug)
+    const failure: MetadataFailure = {
+      graphql_status: graphQLErrorStatus(e) ?? null,
+      rest_status: fallback.status,
+      rest_recovered: 'slug' in fallback.metadata,
+    }
+    if (options.onFailure) {
+      options.onFailure(failure)
+    } else {
+      logEvent(
+        'warn',
+        'lesson.loadLessonMetadataFromGraphQL.fallback',
+        {slug, duration_ms: Date.now() - start, ...failure},
+        logContext,
+      )
+    }
+    return fallback.metadata
   }
 }
 
@@ -225,6 +233,9 @@ export async function loadLesson(
   const {includeComments = true, allowRuntimeCaches = true} = options
   token = useAuth ? token || getAccessTokenFromCookie() : undefined
 
+  let metadataFailure: MetadataFailure | undefined
+  let commentsFailure: {status: number | null} | undefined
+
   const [
     lessonMetadataFromGraphQL,
     comments,
@@ -236,6 +247,9 @@ export async function loadLesson(
      * ****************************************/
     loadLessonMetadataFromGraphQL(slug, token, logContext, {
       allowRuntimeCaches,
+      onFailure: (failure) => {
+        metadataFailure = failure
+      },
     }),
 
     /**********************************************
@@ -245,7 +259,11 @@ export async function loadLesson(
     // backend. For static lesson shells we can skip this and hydrate comments on
     // the client instead of blocking ISR on another GraphQL request.
     includeComments
-      ? loadLessonComments(slug, token, logContext)
+      ? loadLessonComments(slug, token, logContext, {
+          onFailure: (error) => {
+            commentsFailure = {status: graphQLErrorStatus(error) ?? null}
+          },
+        })
       : Promise.resolve([]),
 
     timeEvent(
@@ -267,6 +285,20 @@ export async function loadLesson(
       logContext,
     ),
   ])
+
+  if (metadataFailure || commentsFailure) {
+    logEvent(
+      'warn',
+      'lesson.loadLesson.degraded',
+      {
+        slug,
+        metadata: metadataFailure ?? null,
+        comments: commentsFailure ?? null,
+        has_coursebuilder: !!lessonMetadataFromCourseBuilder,
+      },
+      logContext,
+    )
+  }
 
   // Only use the CB course when it's structurally sound AND owns the lesson
   // we're loading. Otherwise the rails GraphQL collection passes through.
@@ -335,6 +367,10 @@ export async function loadLesson(
   // if we aren't able to find Lesson metadata at either source, throw an
   // error.
   if (isEmpty(lessonMetadata.slug)) {
+    if (metadataFailure && metadataFailure.rest_status !== 404) {
+      // Transport/auth/rate-limit failures must not become a cached page 404.
+      throw new Error('Lesson metadata sources unavailable')
+    }
     throw new Error(`${LESSON_NOT_FOUND_MESSAGE} (slug: ${slug})`)
   }
 
@@ -344,7 +380,9 @@ export async function loadLesson(
     {
       slug,
       duration_ms: Date.now() - startTime,
-      has_graphql: !isEmpty(lessonMetadataFromGraphQL?.slug),
+      has_graphql:
+        !metadataFailure && !isEmpty(lessonMetadataFromGraphQL?.slug),
+      has_rest: metadataFailure?.rest_recovered ?? false,
       has_coursebuilder: !!lessonMetadataFromCourseBuilder,
       comments_count: comments?.length ?? 0,
       comments_included: includeComments,
