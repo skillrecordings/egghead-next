@@ -14,19 +14,28 @@ const StripeCheckoutSession = async (
 ) => {
   if (req.method === 'GET') {
     const input = checkoutSessionIdSchema.safeParse(req.query.session_id)
-    if (!input.success) return res.status(400).end()
+    if (!input.success) {
+      res.status(400).end()
+      return
+    }
 
     try {
       const session = await stripeRequest(() =>
         stripe.checkout.sessions.retrieve(input.data, {expand: ['customer']}),
       )
-      if (!session) return res.status(404).end()
+      if (!session) {
+        res.status(404).end()
+        return
+      }
       checkoutCustomerId(session.customer)
       const customer = session.customer
       if (!customer || typeof customer === 'string') {
         throw new TRPCError({code: 'BAD_REQUEST'})
       }
-      if (customer.deleted) return res.status(404).end()
+      if (customer.deleted) {
+        res.status(404).end()
+        return
+      }
 
       res.status(200).json({
         email: customer.email,

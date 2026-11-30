@@ -40,7 +40,7 @@ async function api(session_id: unknown) {
     json: jest.fn(),
   }
   await handler(
-    {method: 'GET', query: {session_id}} as NextApiRequest,
+    {method: 'GET', query: {session_id}} as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
   )
   return res
