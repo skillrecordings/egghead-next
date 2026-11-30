@@ -79,9 +79,24 @@ it('rejects a webhook with no configured signing secret', async () => {
   expectNoSideEffects()
 })
 
+it.each(['{broken', 'null', '[]', '42', '"text"'])(
+  'rejects the signed non-object payload %j without calling Rails or Inngest',
+  async (raw) => {
+    const signature = createHmac('sha1', secret).update(raw).digest('hex')
+    expect((await submit(signature, undefined, raw)).status).toBe(400)
+    expectNoSideEffects()
+  },
+)
+
+it('checks the signature before rejecting invalid JSON', async () => {
+  expect((await submit(sign('sha1'), undefined, '{broken')).status).toBe(401)
+  expectNoSideEffects()
+})
+
 it.each([
   ['sha1', '', false],
   ['sha1', 'sha1:', false],
+  ['sha1', 'sha1:', true],
   ['sha384', 'sha384:', false],
   ['sha384', 'sha384:', true],
   ['sha256', 'sha256:', true],

@@ -4,6 +4,17 @@ import {RECEIVED_TRANSLOADIT_NOTIFICATION_EVENT} from '@/inngest/events/received
 import {logEvent} from '@/utils/structured-log'
 import {verifyTransloaditSignature} from './verify-signature'
 
+function isJsonObject(payload: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    return (
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+    )
+  } catch {
+    return false
+  }
+}
+
 export async function POST(req: NextRequest) {
   const formData = await req.formData().catch(() => null)
   const transloadit = formData?.get('transloadit')
@@ -21,6 +32,14 @@ export async function POST(req: NextRequest) {
       status: 401,
     })
     return NextResponse.json({success: false}, {status: 401})
+  }
+
+  if (!isJsonObject(transloadit)) {
+    logEvent('warn', 'transloadit.webhook_rejected', {
+      reason: 'invalid_payload',
+      status: 400,
+    })
+    return NextResponse.json({success: false}, {status: 400})
   }
 
   try {
