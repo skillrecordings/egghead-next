@@ -4,10 +4,12 @@ import {Ratelimit} from '@upstash/ratelimit'
 import {ACCESS_TOKEN_KEY} from '@/config'
 import {inngest} from '@/inngest/inngest.server'
 import {loadCurrentUser} from '@/lib/users'
+import {logEvent} from '@/utils/structured-log'
 import {POST} from '../route'
 
 jest.mock('@/inngest/inngest.server', () => ({inngest: {send: jest.fn()}}))
 jest.mock('@/lib/users', () => ({loadCurrentUser: jest.fn()}))
+jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
 jest.mock('@upstash/ratelimit', () => ({
   Ratelimit: Object.assign(jest.fn(), {slidingWindow: jest.fn()}),
 }))
@@ -40,7 +42,7 @@ function submit(headers: Record<string, string> = {}, body = {feedback}) {
 beforeEach(() => {
   jest.clearAllMocks()
   loadViewer.mockResolvedValue({id: 12, email: 'viewer@example.com'})
-  limit.mockResolvedValue({success: true, reset: Date.now() + 1000})
+  limit.mockReset().mockResolvedValue({success: true, reset: Date.now() + 1000})
 })
 
 it('rejects requests without a token without queuing notifications', async () => {
@@ -91,6 +93,42 @@ it('rejects a token that does not resolve to a viewer', async () => {
   expect((await submit(auth)).status).toBe(401)
   expect(send).not.toHaveBeenCalled()
 })
+
+it('rejects an expired token when the viewer lookup throws', async () => {
+  loadViewer.mockRejectedValueOnce(new Error('expired token'))
+  expect((await submit(auth)).status).toBe(401)
+  expect(limit).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each(['kv_error', 'timeout'])(
+  'only authenticated submissions fail open when the limiter reports %s',
+  async (reason) => {
+    if (reason === 'kv_error') limit.mockRejectedValue(new Error('KV down'))
+    else limit.mockResolvedValue({success: true, reason: 'timeout'})
+
+    expect((await submit()).status).toBe(401)
+    expect(limit).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(logEvent).not.toHaveBeenCalledWith(
+      'warn',
+      'feedback.rate_limit_unavailable',
+      expect.anything(),
+    )
+
+    expect((await submit(auth)).status).toBe(200)
+    expect(limit).toHaveBeenCalledWith('12')
+    expect(send.mock.calls.map(([event]) => event)).toEqual([
+      expect.objectContaining({name: 'slack/message'}),
+      expect.objectContaining({name: 'email/feedback.authenticated'}),
+    ])
+    expect(logEvent).toHaveBeenCalledWith(
+      'warn',
+      'feedback.rate_limit_unavailable',
+      {reason},
+    )
+  },
+)
 
 it('rejects an oversized comment without queuing notifications', async () => {
   expect(

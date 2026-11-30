@@ -1,11 +1,20 @@
-import {SEND_FEEDBACK_EMAIL_EVENT} from '@/inngest/events/send-feedback-email'
+import {
+  Email,
+  SEND_FEEDBACK_EMAIL_EVENT,
+} from '@/inngest/events/send-feedback-email'
 import {inngest} from '@/inngest/inngest.server'
+import {logEvent} from '@/utils/structured-log'
 
 export const sendFeedbackEmail = inngest.createFunction(
   {id: 'send-authenticated-feedback-email', name: 'Send Feedback Email'},
   {event: SEND_FEEDBACK_EMAIL_EVENT},
   async ({event, step}) => {
-    const {body, subject, type, to, replyTo} = event.data
+    const parsed = Email.safeParse(event.data)
+    if (!parsed.success) {
+      logEvent('warn', 'feedback.email_rejected', {reason: 'invalid_event'})
+      return
+    }
+    const {body, subject, type, to, replyTo} = parsed.data
 
     const sendEmail = await step.run('send the email', async () => {
       // Feedback is user text, not a Liquid or Markdown template.

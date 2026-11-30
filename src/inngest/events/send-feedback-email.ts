@@ -13,7 +13,7 @@ export const Email = z.object({
   subject: z.string(),
   type: z.enum(['transactional', 'broadcast']),
   to: z.string(),
-  replyTo: z.string(),
+  replyTo: z.string().email().max(254),
 })
 
 export type FeedbackEmailEvent = z.infer<typeof Email>
