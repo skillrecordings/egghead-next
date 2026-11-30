@@ -47,6 +47,13 @@ it('rechecks a documented prefixed signature before emitting a verified event', 
   )
 })
 
+it('does not emit a verified event when the signature does not match the configured secret', async () => {
+  const signature = createHmac('sha1', 'wrong-key')
+    .update(transloadit)
+    .digest('hex')
+  expect(await runWorker(signature)).not.toHaveBeenCalled()
+})
+
 it('does not treat a missing secret as a usable verification key', async () => {
   delete process.env.TRANSLOADIT_SECRET
   const signature = createHmac('sha1', '').update(transloadit).digest('hex')
