@@ -51,9 +51,10 @@ describe('instructor feed privacy', () => {
     const [sql] = jest.mocked(pgQuery).mock.calls[0]
     expect(sql).not.toMatch(/\*/)
     expect(sql).not.toMatch(/email/i)
-    expect(sql).toMatch(/first_name/)
-    expect(sql).toMatch(/last_name/)
-    expect(sql).toMatch(/slug/)
+    const selectList = String(sql).split(/\bFROM\b/i)[0]
+    expect(selectList).toMatch(/\bfirst_name\b/)
+    expect(selectList).toMatch(/\blast_name\b/)
+    expect(selectList).toMatch(/\bslug\b/)
   })
 
   it('builds the feed author without an email', async () => {
