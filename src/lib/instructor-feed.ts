@@ -16,7 +16,9 @@ export async function getInstructorFeed(slug: string) {
   const instructorResources = await pgQuery(
     `
       SELECT
-        *
+        first_name,
+        last_name,
+        slug
       FROM instructors
       WHERE slug = $1
     `,
@@ -55,9 +57,9 @@ export async function getInstructorFeed(slug: string) {
 
   const allPosts = stuff.hits || []
 
+  // Public feed: never publish the instructor's email address (sec-20261201-002).
   const author = {
     name: `${instructor.first_name} ${instructor.last_name}'s egghead.io Feed`,
-    email: instructor.email,
     link: `https://egghead.io/q/resources-by-${instructor.slug}`,
   }
   const feed = new Feed({
