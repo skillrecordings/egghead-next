@@ -36,7 +36,8 @@ export default async function UserPageLayout({
             <Main>
               <UserLayout
                 isTeamAccountOwner={isTeamAccountOwner}
-                isInstructor={user.is_instructor}
+                isInstructor={user?.is_instructor}
+                requireViewer
               >
                 {children}
               </UserLayout>
