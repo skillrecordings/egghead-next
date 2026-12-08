@@ -209,8 +209,8 @@ export default class Auth {
       }
       if (typeof window !== 'undefined') {
         const uri = window.location.href
-        window.history.pushState(
-          '',
+        window.history.replaceState(
+          window.history.state,
           document.title,
           window.location.pathname + window.location.search,
         )
