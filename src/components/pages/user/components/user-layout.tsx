@@ -11,12 +11,50 @@ import cx from 'classnames'
 import Link from 'next/link'
 import {usePathname} from 'next/navigation'
 import LoginRequired from '@/components/login-required'
+import {useViewer} from '@/context/viewer-context'
+import {useEffect, type ReactNode} from 'react'
+import {logEvent} from '@/utils/structured-log'
+
+type UserLayoutProps = {
+  children: ReactNode
+  isTeamAccountOwner?: boolean
+  isInstructor?: boolean
+  requireViewer?: boolean
+}
+
+function VerifiedViewer({children}: {children: ReactNode}) {
+  const {loading, authenticated} = useViewer()
+
+  useEffect(() => {
+    if (!loading && !authenticated) {
+      logEvent('warn', 'auth.account_settings.viewer_unavailable')
+    }
+  }, [loading, authenticated])
+
+  if (loading) return <p role="status">Loading your account…</p>
+  if (!authenticated) {
+    return (
+      <div className="space-y-3 text-center">
+        <p role="alert">Couldn’t load your account.</p>
+        <button
+          type="button"
+          className="underline"
+          onClick={() => window.location.reload()}
+        >
+          Try again
+        </button>
+      </div>
+    )
+  }
+  return <>{children}</>
+}
 
 export default function UserLayout({
   children,
   isTeamAccountOwner,
   isInstructor,
-}: any) {
+  requireViewer = false,
+}: UserLayoutProps) {
   const currentPath = usePathname()
 
   const userPagesMap = [
@@ -102,7 +140,11 @@ export default function UserLayout({
                 <div
                   className={`py-6 px-4 sm:p-6 lg:pb-8 w-full flex justify-center items-center`}
                 >
-                  {children}
+                  {requireViewer ? (
+                    <VerifiedViewer>{children}</VerifiedViewer>
+                  ) : (
+                    children
+                  )}
                 </div>
               </section>
             </div>
