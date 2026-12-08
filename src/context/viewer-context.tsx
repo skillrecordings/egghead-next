@@ -66,6 +66,9 @@ function useAuthedViewer() {
   })
 
   React.useEffect(() => {
+    // The OAuth callback owns its fragment and waits for session validation.
+    if (window.location.pathname === '/redirect') return
+
     const querySearch = queryString.parse(window.location.search)
     const viewAsUser = get(querySearch, 'show-as-user')
     const queryHash = queryString.parse(window.location.hash)
