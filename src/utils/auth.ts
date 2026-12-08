@@ -5,6 +5,7 @@ import get from 'lodash/get'
 import cookie from './cookies'
 import * as serverCookie from 'cookie'
 import getAccessTokenFromCookie from './get-access-token-from-cookie'
+import {logEvent} from './structured-log'
 import {
   ACCESS_TOKEN_KEY as CONFIG_ACCESS_TOKEN,
   EGGHEAD_USER_COOKIE_KEY,
@@ -107,7 +108,17 @@ export default class Auth {
           },
         },
       )
-      .then(({data}) => {
+      .then(({data, status}) => {
+        if (
+          status !== 200 ||
+          typeof data?.access_token?.token !== 'string' ||
+          !data.access_token.token ||
+          !data.user?.id
+        ) {
+          logEvent('debug', 'auth.become_user.unusable_response', {status})
+          return
+        }
+
         const expiresAt = JSON.stringify(
           data.access_token.expires_in * 1000 + new Date().getTime(),
         )
@@ -132,7 +143,11 @@ export default class Auth {
         return user
       })
       .catch((error) => {
-        this.logout()
+        const status = error.response?.status
+        if (status === 401 || status === 403) {
+          return this.clearLocalStorage().then(() => undefined)
+        }
+        logEvent('debug', 'auth.become_user.request_failed', {status})
       })
   }
 
@@ -301,19 +316,22 @@ export default class Auth {
         .get(`/api/users/current?minimal=${minimalUser}`, {
           headers,
         })
-        .then(({data}) => {
+        .then(({data, status}) => {
+          // Firefox can finish an aborted XHR with status 0. Axios resolves
+          // that response, but it is not evidence that the token is invalid.
+          if (
+            status !== 200 ||
+            (data !== null && (typeof data !== 'object' || Array.isArray(data)))
+          ) {
+            logEvent('debug', 'auth.refresh.unusable_response', {status})
+            return resolve(null)
+          }
+
           if (!this.isAuthenticated()) {
             return reject('not authenticated')
           }
 
-          if (
-            !data ||
-            typeof data !== 'object' ||
-            Array.isArray(data) ||
-            Object.keys(data).length === 0 ||
-            !('id' in data) ||
-            !data.id
-          ) {
+          if (data === null || !data.id) {
             // Distinguish between a real user payload and the anonymous/null
             // fallback so stale auth cookies don't survive as zombie sessions.
             this.clearLocalStorage().then(() => resolve(null))
@@ -341,6 +359,9 @@ export default class Auth {
             // Just clear the invalid token and resolve null
             this.clearLocalStorage().then(() => resolve(null))
           } else {
+            logEvent('debug', 'auth.refresh.request_failed', {
+              status: error.response?.status,
+            })
             resolve(null)
           }
         })

@@ -125,7 +125,7 @@ describe('Auth.refreshUser', () => {
 
   test('clears the local session on a 200 null current-user response', async () => {
     seedSession()
-    mockHttp.get.mockResolvedValue({data: null})
+    mockHttp.get.mockResolvedValue({status: 200, data: null})
 
     const auth = new Auth()
 
@@ -175,7 +175,7 @@ describe('Auth.refreshUser', () => {
       contact_id: 'cio_123',
       name: 'Learner',
     }
-    mockHttp.get.mockResolvedValue({data: user})
+    mockHttp.get.mockResolvedValue({status: 200, data: user})
 
     const auth = new Auth()
     const result = await auth.refreshUser()
@@ -191,13 +191,60 @@ describe('Auth.refreshUser', () => {
 
   test('does not throw on an empty current-user payload', async () => {
     seedSession()
-    mockHttp.get.mockResolvedValue({data: {}})
+    mockHttp.get.mockResolvedValue({status: 200, data: {}})
 
     const auth = new Auth()
 
     await expect(auth.refreshUser()).resolves.toBeNull()
     expect(localStorage.getItem(USER_KEY)).toBeNull()
   })
+
+  test.each([
+    {status: 0, data: ''},
+    {status: 0, data: null},
+    {status: 200, data: '<html>proxy response</html>'},
+    {status: 200, data: []},
+    {status: 204, data: null},
+  ])('preserves the session on transport response %p', async (response) => {
+    seedSession()
+    mockHttp.get.mockResolvedValueOnce(response)
+
+    const auth = new Auth()
+    await expect(auth.refreshUser()).resolves.toBeNull()
+
+    expect(auth.isAuthenticated()).toBe(true)
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('valid-token')
+    expect(localStorage.getItem(USER_KEY)).toBe(JSON.stringify({id: 999}))
+    expect(mockCookieStore.get(ACCESS_TOKEN_KEY)).toBe('valid-token')
+    expect(mockCookieStore.has(EGGHEAD_USER_COOKIE_KEY)).toBe(true)
+  })
+
+  test('preserves the session when Axios rejects an aborted request', async () => {
+    seedSession()
+    mockHttp.get.mockRejectedValueOnce({code: 'ECONNABORTED'})
+
+    const auth = new Auth()
+    await expect(auth.refreshUser()).resolves.toBeNull()
+    expect(auth.getAuthToken()).toBe('valid-token')
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('valid-token')
+  })
+
+  test.each([
+    {status: 0, data: ''},
+    {status: 200, data: '<html>proxy response</html>'},
+  ])(
+    'preserves the session on become-user transport response %p',
+    async (response) => {
+      seedSession()
+      mockHttp.post.mockResolvedValueOnce(response)
+
+      const auth = new Auth()
+      await auth.becomeUser('fixture@example.com', 'valid-token')
+
+      expect(auth.getAuthToken()).toBe('valid-token')
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('valid-token')
+    },
+  )
 
   test('uses the cookie as the auth source of truth when expiration metadata is missing', () => {
     mockCookieStore.set(ACCESS_TOKEN_KEY, 'cookie-token')
@@ -233,7 +280,7 @@ describe('Auth.setSession cookie readback', () => {
     sendBeacon.mock.calls.map(([, body]: any) => JSON.parse(body).step)
 
   test('reports set then refresh_ok without sending the token', async () => {
-    mockHttp.get.mockResolvedValue({data: {id: 42}})
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
 
     await new Auth().setSession('secret-token', '3600')
 
@@ -250,7 +297,7 @@ describe('Auth.setSession cookie readback', () => {
   })
 
   test('reports cleared when the zombie cleanup removes the cookie', async () => {
-    mockHttp.get.mockResolvedValue({data: null})
+    mockHttp.get.mockResolvedValue({status: 200, data: null})
 
     await expect(new Auth().setSession('t', '3600')).resolves.toBeNull()
 
@@ -258,7 +305,7 @@ describe('Auth.setSession cookie readback', () => {
   })
 
   test('reports refresh_null and passes the rejection through', async () => {
-    mockHttp.get.mockResolvedValue({data: {id: 42}})
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
     const auth = new Auth()
     jest.spyOn(auth, 'isAuthenticated').mockReturnValue(false)
 
@@ -267,7 +314,7 @@ describe('Auth.setSession cookie readback', () => {
   })
 
   test('still resolves the user when the beacon throws or is missing', async () => {
-    mockHttp.get.mockResolvedValue({data: {id: 42}})
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
     sendBeacon.mockImplementation(() => {
       throw new Error('blocked')
     })
@@ -282,7 +329,7 @@ describe('Auth.setSession cookie readback', () => {
 
   test('routine refreshUser page loads send nothing', async () => {
     seedSession()
-    mockHttp.get.mockResolvedValue({data: {id: 42}})
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
 
     await new Auth().refreshUser()
 

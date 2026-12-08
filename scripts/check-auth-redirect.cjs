@@ -39,13 +39,20 @@ async function bundle() {
         import {createRoot} from 'react-dom/client';
         import Redirect from '@/pages/redirect';
         import {ViewerProvider} from '@/context/viewer-context';
-        createRoot(document.getElementById('root')).render(<ViewerProvider><Redirect /></ViewerProvider>);
+        import Auth from '@/utils/auth';
+        if (window.location.pathname === '/refresh-fixture') {
+          const auth = new Auth();
+          window.refreshFixture = () => auth.refreshUser();
+        } else {
+          createRoot(document.getElementById('root')).render(<ViewerProvider><Redirect /></ViewerProvider>);
+        }
       `,
     },
     bundle: true,
     write: false,
     define: {
       'process.env.NODE_ENV': '"production"',
+      'process.env.EGGHEAD_LOG_SAMPLE_RATE': 'undefined',
       'process.env.NEXT_PUBLIC_AUTH_DOMAIN': JSON.stringify(rails),
       'process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN': '".egghead.io"',
       'process.env.NEXT_PUBLIC_REDIRECT_URI': JSON.stringify(
@@ -135,7 +142,7 @@ async function check({engine, executablePath, script, credentials}) {
         .end()
     }
     if (url.origin !== egghead) return res.writeHead(400).end()
-    if (url.pathname === '/redirect') {
+    if (url.pathname === '/redirect' || url.pathname === '/refresh-fixture') {
       return res
         .writeHead(200, {'content-type': 'text/html'})
         .end(
@@ -191,6 +198,7 @@ async function check({engine, executablePath, script, credentials}) {
       },
     ])
     const page = await context.newPage()
+    page.on('pageerror', (error) => console.error(error))
     await page.goto(`${rails}/token/fixture`)
     await page.waitForURL(`${egghead}/user/profile`, {timeout: 5000})
     const cookie = (await context.cookies(egghead)).find(
@@ -217,6 +225,36 @@ async function check({engine, executablePath, script, credentials}) {
     console.log(
       `${engine.name()} ${browser.version()}: callback waited and profile received the session cookie`,
     )
+
+    if (engine.name() === 'firefox') {
+      await page.goto(`${egghead}/refresh-fixture`)
+      const inFlight = page.waitForRequest('**/api/users/current?minimal=true')
+      const refresh = page.evaluate(() => {
+        const send = XMLHttpRequest.prototype.send
+        XMLHttpRequest.prototype.send = function (...args) {
+          window.fixtureRequest = this
+          this.addEventListener('loadend', () => {
+            window.fixtureStatus = this.status
+          })
+          return send.apply(this, args)
+        }
+        return window.refreshFixture()
+      })
+      await inFlight
+      await page.evaluate(() => window.fixtureRequest.abort())
+      assert.equal(await refresh, null)
+      assert.equal(await page.evaluate(() => window.fixtureStatus), 0)
+      assert.equal(
+        (await context.cookies(egghead)).find(
+          ({name}) => name === sessionCookie,
+        )?.value,
+        token,
+      )
+      assert.deepEqual(await page.evaluate(() => window.refreshFixture()), {
+        id: 42,
+      })
+      console.log('firefox: native XHR abort preserved the session on retry')
+    }
   } finally {
     await browser?.close()
     fixture.close()
