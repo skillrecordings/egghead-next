@@ -1,11 +1,15 @@
 import {z} from 'zod'
 import type {RowDataPacket} from 'mysql2/promise'
+import emailIsValid from '@/utils/email-is-valid'
 import {getPool} from './db'
 import type {CheckoutRoute, Plan} from './individual-checkout'
 
+// Rails accepts international addresses that the new checkout cannot use.
+// Check their existing and pending purchases before choosing the old form.
+const individualEmail = z.string().email()
 const viewerSchema = z.object({
   id: z.number().int().positive(),
-  email: z.string().email(),
+  email: z.string().refine(emailIsValid),
   is_pro: z.boolean(),
   is_instructor: z.boolean(),
   is_verified: z.boolean(),
@@ -81,6 +85,7 @@ export async function membershipCheckoutRoute(
   if (
     !plan ||
     !status.eligible ||
+    !individualEmail.safeParse(viewer.email).success ||
     !viewer.is_verified ||
     viewer.subscription ||
     viewer.memberships?.length ||
