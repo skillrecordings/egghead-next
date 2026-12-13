@@ -18,21 +18,35 @@ const selection = z
   })
   .strict()
 
+// egghead-io-nextjs does not automatically expose Vercel system variables.
+// A preview also loads the production URL. Keep the exact request host and
+// production-only checkout switch mandatory, and honor an explicit target.
+function productionCheckout() {
+  const target = process.env.VERCEL_ENV
+  if (target !== undefined) return target === 'production'
+  return (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_DEPLOYMENT_URL === 'https://egghead.io'
+  )
+}
+
 export default async function membershipCheckout(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
   res.setHeader('Cache-Control', 'private, no-store')
-  const mode = checkoutMode()
-  if (
-    req.method !== 'POST' ||
-    mode === 'off' ||
-    process.env.VERCEL_ENV !== 'production' ||
-    !checkoutHost(req.headers.host ?? '')
-  ) {
-    logEvent('debug', 'checkout.route.skipped', {reason: 'inactive'})
+  function inactive(reason: 'method' | 'host' | 'environment' | 'disabled') {
+    logEvent('debug', 'checkout.route.skipped', {reason})
     return res.status(404).end()
   }
+  if (req.method !== 'POST') return inactive('method')
+  if (!productionCheckout()) return inactive('environment')
+  const mode = checkoutMode()
+  if (mode === 'off') return inactive('disabled')
+  // On a staged production build, 'host' proves the first two settings
+  // passed. Never read identity or account data from a deployment alias.
+  if (!checkoutHost(req.headers.host ?? '')) return inactive('host')
+
   const input = selection.safeParse(req.body)
   if (!input.success) return res.status(400).end()
   const {viewerId} = input.data

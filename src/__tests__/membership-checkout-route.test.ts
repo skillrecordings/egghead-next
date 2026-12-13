@@ -230,3 +230,93 @@ it('does not start either checkout on missing identity, failed or malformed read
   }
   expect(execute).toHaveBeenCalledTimes(2)
 })
+
+function withoutPlatformEnv() {
+  process.env = {
+    ...process.env,
+    NODE_ENV: 'production',
+    NEXT_PUBLIC_DEPLOYMENT_URL: 'https://egghead.io',
+  }
+  delete process.env.VERCEL_ENV
+}
+
+it.each(['1', 'paused'])(
+  'uses the main production URL when Vercel omits system variables in mode %s',
+  async (mode) => {
+    withoutPlatformEnv()
+    process.env.NEXT_PUBLIC_EGGHEAD_INDIVIDUAL_CHECKOUT = mode
+    for (const plan of ['monthly', 'quarterly', 'annual', null]) {
+      expect(await route({viewerId: null, plan}, {})).toEqual({
+        status: 200,
+        body: {route: mode === '1' && plan ? 'individual' : 'classic'},
+      })
+    }
+    expect(get).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+    expect((await route()).body).toEqual({
+      route: mode === '1' ? 'individual' : 'classic',
+    })
+    execute.mockResolvedValueOnce([[{...eligible, hasSeat: 1}]])
+    expect((await route()).body).toEqual({route: 'profile'})
+    execute.mockResolvedValueOnce([[{...eligible, pending: 1}]])
+    expect((await route({...selected, plan: null})).body).toEqual({
+      route: 'pending',
+    })
+    expect(execute).toHaveBeenCalledTimes(3)
+  },
+)
+
+it.each([
+  {VERCEL_ENV: 'preview'},
+  {VERCEL_ENV: 'development'},
+  {VERCEL_ENV: ''},
+  {NODE_ENV: 'development'},
+  {NEXT_PUBLIC_DEPLOYMENT_URL: 'https://preview.example.invalid'},
+  {NEXT_PUBLIC_DEPLOYMENT_URL: 'https://egghead.io.example.invalid'},
+  {NEXT_PUBLIC_DEPLOYMENT_URL: 'http://egghead.io'},
+  {NEXT_PUBLIC_DEPLOYMENT_URL: undefined},
+] as const)(
+  'rejects a non-production target before any account read %j',
+  async (change) => {
+    withoutPlatformEnv()
+    process.env = {...process.env, ...change}
+    expect((await route()).status).toBe(404)
+    expect(logEvent).toHaveBeenCalledWith('debug', 'checkout.route.skipped', {
+      reason: 'environment',
+    })
+    expect(get).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+  },
+)
+
+it('diagnoses disabled, wrong host and wrong method separately without sending request data', async () => {
+  withoutPlatformEnv()
+  const skipped = (reason: string) => {
+    expect(logEvent).toHaveBeenLastCalledWith(
+      'debug',
+      'checkout.route.skipped',
+      {
+        reason,
+      },
+    )
+  }
+  expect(
+    (await route(selected, {...bearer, host: 'preview.example.invalid'}))
+      .status,
+  ).toBe(404)
+  skipped('host')
+  expect((await route(selected, bearer, 'GET')).status).toBe(404)
+  skipped('method')
+  delete process.env.NEXT_PUBLIC_EGGHEAD_INDIVIDUAL_CHECKOUT
+  expect((await route()).status).toBe(404)
+  skipped('disabled')
+  const staged = {...bearer, host: 'preview.example.invalid'}
+  expect((await route(selected, staged)).status).toBe(404)
+  skipped('disabled')
+  process.env.VERCEL_ENV = 'preview'
+  expect((await route(selected, staged)).status).toBe(404)
+  skipped('environment')
+  expect(getTokenFromCookieHeaders).not.toHaveBeenCalled()
+  expect(get).not.toHaveBeenCalled()
+  expect(execute).not.toHaveBeenCalled()
+})
