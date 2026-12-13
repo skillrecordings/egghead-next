@@ -4,6 +4,8 @@ import ProMemberFeatures from '@/components/pro-member-features'
 import {Coupon, LessonResource} from '@/types'
 import {track} from '@/utils/analytics'
 import {useCommerceMachine} from '@/hooks/use-commerce-machine'
+import {useMembershipCheckout} from '@/hooks/use-membership-checkout'
+import NewMembershipLinks from '@/components/pricing/new-membership-links'
 import {PlanPrice} from '@/components/pricing/select-plan-new/index'
 import SmallParityCouponMessage from './small-parity-coupon-message'
 import get from 'lodash/get'
@@ -43,6 +45,7 @@ const GoProCtaOverlay: FunctionComponent<
   const {collection} = lesson
 
   const {viewer, authToken} = useViewer()
+  const checkout = useMembershipCheckout()
   const {state, send, priceId, quantity, availableCoupons, currentPlan} =
     useCommerceMachine({initialPlan: 'monthlyPrice'})
 
@@ -88,6 +91,18 @@ const GoProCtaOverlay: FunctionComponent<
   const pppCouponAvailable =
     !isEmpty(countryName) && !isEmpty(countryCode) && !isEmpty(parityCoupon)
   const pppCouponEligible = quantity === 1
+  const plan = pricesLoading
+    ? null
+    : checkout.offerFor({
+        priceId,
+        currentPlan,
+        quantity,
+        hasCoupon: Boolean(
+          state.context.pricingData?.applied_coupon ||
+            state.context.couponToApply ||
+            pppCouponIsApplied,
+        ),
+      })
 
   // handlers
   const onApplyParityCoupon = () => {
@@ -107,7 +122,13 @@ const GoProCtaOverlay: FunctionComponent<
   }
 
   const onClickCheckout = async () => {
-    if (!priceId) return
+    if (
+      !priceId ||
+      loaderOn ||
+      checkout.busy ||
+      currentPlan.stripe_price_id !== priceId
+    )
+      return
     if (!formik.values.email) return
 
     let leaveSpinningForRedirect: boolean = false
@@ -126,22 +147,26 @@ const GoProCtaOverlay: FunctionComponent<
           priceId: priceId,
           location: 'lesson overlay',
         })
-        await track('checkout: redirect to stripe', {
-          lesson: lesson.slug,
-          priceId,
-          location: 'lesson overlay',
-        })
+        // A typed address is for account creation only. Existing accounts
+        // can subscribe on the new site without sending it a lesson URL.
+        await checkout.begin(viewer ? plan : null, async () => {
+          await track('checkout: redirect to stripe', {
+            lesson: lesson.slug,
+            priceId,
+            location: 'lesson overlay',
+          })
 
-        redirectToSubscriptionCheckout({
-          priceId,
-          email: formik.values.email,
-          authToken,
-          quantity,
-          coupon: state.context.couponToApply?.couponCode,
-          successPath: pathname ?? undefined,
-        })
+          await redirectToSubscriptionCheckout({
+            priceId,
+            email: formik.values.email,
+            authToken,
+            quantity,
+            coupon: state.context.couponToApply?.couponCode,
+            successPath: pathname ?? undefined,
+          })
 
-        leaveSpinningForRedirect = true
+          leaveSpinningForRedirect = true
+        })
       } else {
         // we don't have a valid email for the checkout
         await track('checkout: unable to proceed, no valid email', {
@@ -183,6 +208,18 @@ const GoProCtaOverlay: FunctionComponent<
             <PlanPrice pricesLoading={pricesLoading} plan={currentPlan} />
             {!pricesLoading && <span className="pl-1 sm:text-lg">/ month</span>}
           </div>
+          <NewMembershipLinks lesson={lesson.slug} />
+          {checkout.error && <p role="alert">{checkout.error}</p>}
+          {plan && !viewer && (
+            <Link className="mb-4 text-sm underline" href="/pricing">
+              Have a free account? See individual plans
+            </Link>
+          )}
+          {plan && viewer && (
+            <p className="mb-2 text-sm">
+              Sign in and watch on the new egghead site.
+            </p>
+          )}
           {isEmpty(viewer) && (
             <div className="relative flex items-center w-full text-gray-400 dark:text-white">
               <svg
@@ -214,6 +251,7 @@ const GoProCtaOverlay: FunctionComponent<
                 : 'hover:bg-blue-700 hover:scale-105'
             }`}
             type="submit"
+            disabled={loaderOn || pricesLoading || checkout.busy}
           >
             {loaderOn || pricesLoading ? (
               <Spinner className="absolute text-white" size={6} />

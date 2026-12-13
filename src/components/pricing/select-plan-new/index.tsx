@@ -186,7 +186,7 @@ const GetAccessButton: React.FunctionComponent<
 > = ({label, handleClick, loaderOn, pricesLoading}) => {
   return (
     <button
-      disabled={pricesLoading}
+      disabled={pricesLoading || loaderOn}
       className={`w-full px-5 py-2 h-[60px] flex justify-center items-center mt-8 font-semibold text-center text-white transition-all duration-300 ease-in-out bg-blue-600 rounded-md ${
         pricesLoading
           ? 'opacity-60 cursor-default'
@@ -243,6 +243,7 @@ const PlanPercentageOff: React.FunctionComponent<
 }
 
 type SelectPlanProps = {
+  handoff?: React.ReactNode
   prices: any
   pricesLoading: boolean
   defaultInterval?: string
@@ -272,6 +273,7 @@ const SelectPlanNew: React.FunctionComponent<
   loaderOn,
   appliedCoupon,
   isPPP,
+  handoff,
 }) => {
   const individualPlans = filter(prices, (plan: any) => true)
 
@@ -295,7 +297,7 @@ const SelectPlanNew: React.FunctionComponent<
           {keys(prices).length > 1 && (
             <div className={quantityAvailable ? '' : 'mb-4'}>
               <PlanIntervalsSwitch
-                disabled={false}
+                disabled={loaderOn}
                 currentPlan={currentPlan}
                 setCurrentPlan={(newPlan: any) => {
                   onPriceChanged(newPlan.stripe_price_id)
@@ -313,13 +315,24 @@ const SelectPlanNew: React.FunctionComponent<
               plan={currentPlan}
               pricesLoading={pricesLoading}
               onQuantityChanged={(quantity: number) => {
-                onQuantityChanged(quantity)
+                if (!loaderOn) onQuantityChanged(quantity)
               }}
             />
           </div>
         )}
 
-        <PlanFeatures planFeatures={currentPlan?.features} />
+        <PlanFeatures
+          planFeatures={
+            handoff
+              ? [
+                  'Full access to Pro courses and lessons',
+                  'Saved learning progress',
+                  'Cancel anytime',
+                ]
+              : currentPlan?.features
+          }
+        />
+        {handoff}
         <GetAccessButton
           label={buttonLabel}
           handleClick={handleClickGetAccess}

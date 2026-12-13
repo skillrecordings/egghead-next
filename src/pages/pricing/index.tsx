@@ -5,6 +5,7 @@ import {useRouter} from 'next/router'
 import Testimonials from '@/components/pricing/testimonials'
 import testimonialsData from '@/components/pricing/testimonials/data'
 import PricingWidget from '@/components/pricing/pricing-widget'
+import {isPlan} from '@/lib/individual-checkout'
 import Layout from '@/components/app/layout'
 import {NextSeo} from 'next-seo'
 
@@ -23,6 +24,10 @@ const Pricing: FunctionComponent<React.PropsWithChildren<PricingProps>> & {
   getLayout: any
 } = () => {
   const router = useRouter()
+  const classicPlan =
+    router.query?.checkout === 'classic' && isPlan(router.query.plan)
+      ? router.query.plan
+      : undefined
 
   React.useEffect(() => {
     track('visited pricing')
@@ -48,7 +53,10 @@ const Pricing: FunctionComponent<React.PropsWithChildren<PricingProps>> & {
           </h2>
         </header>
         <main className="container flex flex-col items-center">
-          <PricingWidget />
+          <PricingWidget
+            key={classicPlan ?? 'default'}
+            classicPlan={classicPlan}
+          />
           <Testimonials testimonials={testimonialsData} />
         </main>
       </div>

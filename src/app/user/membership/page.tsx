@@ -80,7 +80,7 @@ const Membership = () => {
               </p>
             </div>
             <div className="mt-10">
-              <PricingWidget />
+              <PricingWidget restart />
             </div>
           </div>
         </>
@@ -163,12 +163,11 @@ const Membership = () => {
   return (
     <div className="w-full leading-relaxed">
       <h2 className="mb-3 md:mb-4 text-lg font-medium md:font-normal md:text-xl leading-none w-fit mx-auto">
-        No Membership Found
+        Membership on the original egghead site
       </h2>
       <p className="mb-3 md:mb-4">
-        You have access to all of our <strong>Free</strong> videos. You can
-        subscribe for full access to all of our Pro<sup>⭐️</sup> lessons any
-        time.
+        This account has free access here. If you joined on the new egghead,
+        your lessons and billing are there.
       </p>
       <p className="mb-12">
         If this is incorrect, please reach out to{' '}

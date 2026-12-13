@@ -12,6 +12,8 @@ import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import {useRouter} from 'next/router'
+import {useMembershipCheckout} from '@/hooks/use-membership-checkout'
+import NewMembershipLinks from '@/components/pricing/new-membership-links'
 
 const loginSchema = yup.object().shape({
   email: yup.string().email().required('enter your email'),
@@ -29,6 +31,7 @@ const Email: React.FunctionComponent<
   const [isSubmitted, setIsSubmitted] = React.useState<boolean>(false)
   const [isError, setIsError] = React.useState<boolean | string>(false)
   const router = useRouter()
+  const checkout = useMembershipCheckout()
 
   React.useEffect(() => {
     if (!priceId) {
@@ -38,16 +41,18 @@ const Email: React.FunctionComponent<
   }, [priceId])
 
   const validateEmail = async (email: string) => {
-    setIsSubmitted(true)
     if (!!priceId) {
       setIsError(false)
-      redirectToSubscriptionCheckout({
-        priceId,
-        email,
-        quantity,
-        coupon,
-      }).catch((error) => {
-        setIsError(error)
+      await checkout.begin(null, () => {
+        setIsSubmitted(true)
+        return redirectToSubscriptionCheckout({
+          priceId,
+          email,
+          quantity,
+          coupon,
+        }).catch((error) => {
+          setIsError(error)
+        })
       })
     } else {
       // priceId is not set, useEffect should push to different route
@@ -65,6 +70,8 @@ const Email: React.FunctionComponent<
             <h2 className="py-6 text-lg font-semibold leading-tight text-center sm:text-xl dark:text-white">
               Please provide your email address to create an account.
             </h2>
+            <NewMembershipLinks />
+            {checkout.error && <p role="alert">{checkout.error}</p>}
             {!isSubmitted && !isError && (
               <div>
                 <Formik
@@ -74,7 +81,7 @@ const Email: React.FunctionComponent<
                     track('checkout: submitted email', {
                       email: values.email,
                     })
-                    validateEmail(values.email)
+                    return validateEmail(values.email)
                   }}
                 >
                   {(props) => {
@@ -111,7 +118,7 @@ const Email: React.FunctionComponent<
                           <div className="flex items-center justify-center w-full mt-6">
                             <button
                               type="submit"
-                              disabled={isSubmitting}
+                              disabled={isSubmitting || checkout.busy}
                               className="w-full px-6 py-4 font-semibold text-white transition duration-150 ease-in-out bg-blue-600 rounded-md hover:bg-blue-700 hover:shadow-xl"
                             >
                               Proceed to Payment
