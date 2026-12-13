@@ -176,6 +176,28 @@ it('keeps accounts without a matching import and explicitly selected classic quo
     route: 'classic',
   })
 })
+it.each(['josé@example.invalid', 'member@école.invalid'])(
+  'preserves classic checkout for a Rails address unsupported by the new site, after checking for existing payments (%s)',
+  async (email) => {
+    get.mockResolvedValue({data: {...viewer, email}})
+    expect(await route()).toEqual({status: 200, body: {route: 'classic'}})
+    expect(execute).toHaveBeenCalledWith(expect.anything(), [email, '3'])
+    execute.mockResolvedValueOnce([[{...eligible, pending: 1}]])
+    expect((await route()).body).toEqual({route: 'pending'})
+    process.env.NEXT_PUBLIC_EGGHEAD_INDIVIDUAL_CHECKOUT = 'paused'
+    execute.mockResolvedValueOnce([[{...eligible, hasSeat: 1}]])
+    expect((await route()).body).toEqual({route: 'profile'})
+    expect((await route()).body).toEqual({route: 'classic'})
+  },
+)
+it.each(['', 'broken', 'a@@example.invalid', 'two words@example.invalid'])(
+  'does not start a payment with a malformed Rails address (%s)',
+  async (email) => {
+    get.mockResolvedValue({data: {...viewer, email}})
+    expect(await route()).toEqual({status: 503, body: undefined})
+    expect(execute).not.toHaveBeenCalled()
+  },
+)
 it.each([
   {change: {ownsPlan: 1, pending: 1}, result: 'profile'},
   {change: {hasSeat: 1}, result: 'profile'},
