@@ -245,6 +245,84 @@ describe('shared lesson payload', () => {
     expect(toSharedLessonPayload(lesson as any).hls_url).toBe(answer.hls_url)
   })
 
+  test('a talk goes by the same rule', () => {
+    const talk = {...answer, slug: 'some-talk', path: '/talks/some-talk'}
+    const streams = (is_pro_content: boolean) => {
+      const shared = toSharedLessonPayload({...talk, is_pro_content})
+      return [shared.hls_url, shared.dash_url]
+    }
+
+    expect(streams(false)).toEqual([talk.hls_url, talk.dash_url])
+    expect(streams(true)).toEqual([null, null])
+  })
+
+  // Every visitor gets these. If you add a field to the query, this fails until
+  // you've decided whether it's the same for everyone. If it isn't, strip it.
+  test('the shared page carries only fields someone has looked at', async () => {
+    mockRequest.mockImplementation(async (query: string) => {
+      const lesson: Record<string, unknown> = {}
+      let depth = 0
+      for (const line of query.split('\n')) {
+        const field = /^\s*(\w+)/.exec(line)?.[1]
+        if (depth === 2 && field) lesson[field] = `${field} value`
+        depth += line.split('{').length - line.split('}').length
+      }
+      return {lesson, lesson_comments: []}
+    })
+    const shared = toSharedLessonPayload(
+      (await loadLesson('some-lesson')) as any,
+    )
+
+    expect(Object.keys(shared).sort()).toEqual([
+      'code_url',
+      'collection',
+      'comments',
+      'completed',
+      'created_at',
+      'dash_url',
+      'description',
+      'download_url',
+      'duration',
+      'free_forever',
+      'hls_url',
+      'http_url',
+      'icon_url',
+      'id',
+      'instructor',
+      'is_pro_content',
+      'lesson_view_url',
+      'ogImage',
+      'path',
+      'primary_tag',
+      'published_at',
+      'repo_url',
+      'slug',
+      'staff_notes_url',
+      'state',
+      'subtitles_url',
+      'tags',
+      'thumb_url',
+      'title',
+      'transcript',
+      'transcript_url',
+      'updated_at',
+    ])
+    expect(shared).toMatchObject({
+      completed: false,
+      dash_url: null,
+      download_url: null,
+      hls_url: null,
+      lesson_view_url: null,
+    })
+  })
+
+  test("a download link that isn't text is dropped, not thrown on", () => {
+    const download_url: any = {url: 'https://rails.example/signed_download'}
+    expect(
+      toSharedLessonPayload({...answer, download_url}).download_url,
+    ).toBeNull()
+  })
+
   test('our own download route stays, because it checks membership', () => {
     const download_url = '/api/lessons/some-lesson/download'
     expect(toSharedLessonPayload({...answer, download_url}).download_url).toBe(
