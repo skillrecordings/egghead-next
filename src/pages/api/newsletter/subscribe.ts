@@ -70,7 +70,6 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       data: {
         email,
         selectedInterests,
-        userToken: process.env.EGGHEAD_SUPPORT_BOT_TOKEN,
         ...(name && {first_name: name}),
       },
     })

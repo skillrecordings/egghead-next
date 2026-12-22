@@ -13,18 +13,16 @@ export const identifyCustomerIo = inngest.createFunction(
   {id: 'identify-customer-io-user', name: 'Identify Customer IO User'},
   {event: CUSTOMER_IO_IDENTIFY_EVENT},
   async ({event, step}) => {
-    const {email, selectedInterests, userToken} = event.data
+    const {email, selectedInterests} = event.data
     const date = Math.floor(Date.now() * 0.001)
 
     if (!email || (email && !emailIsValid(email))) {
       return null
     }
 
-    const token = userToken || process.env.EGGHEAD_SUPPORT_BOT_TOKEN
-    if (!token) return null
+    if (!process.env.EGGHEAD_SUPPORT_BOT_TOKEN) return null
 
     const {contact_id} = await step.run('get_contact_id', async () => {
-      // Always the bot's token: `userToken` can be the visitor's own.
       return requestContactGuid(email, process.env.EGGHEAD_SUPPORT_BOT_TOKEN)
     })
 
