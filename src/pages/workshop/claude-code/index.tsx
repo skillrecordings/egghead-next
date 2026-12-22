@@ -8,7 +8,6 @@ import type {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {useRef, useEffect, useState} from 'react'
 import {NextSeo} from 'next-seo'
-import {getLastChargeForActiveSubscription} from '@/lib/subscriptions'
 import ActiveSale from '@/components/workshop/claude-code/active-sale'
 
 import CtaSection from '@/components/workshop/shared/cta-section'
@@ -299,23 +298,7 @@ WorkshopPage.getLayout = (Page: any, pageProps: any) => {
 }
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
-  async (ctx) => {
-    const ehUser = JSON.parse(ctx.req.cookies.eh_user || '{}')
-    const authToken = ctx.req.cookies['eh_token_2020_11_22']
-
-    if (!authToken) return {props: {}}
-
-    const lastCharge = await getLastChargeForActiveSubscription(
-      ehUser.email,
-      authToken,
-    )
-
-    return {
-      props: {
-        lastCharge: lastCharge || null,
-      },
-    }
-  },
+  async () => ({props: {}}),
 )
 
 export default WorkshopPage
