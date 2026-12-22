@@ -209,11 +209,12 @@ describe('when Rails answers', () => {
     }
   })
 
-  test('a member with a refused token is asked to log in', async () => {
+  test('a Customer.io cookie alone no longer routes a visitor anywhere', async () => {
+    // Membership comes from the token now, not a client-set cookie.
     railsAnswers('', 403)
     const response = await visit(undefined, '/pricing', memberCookies)
 
-    expect(response.headers.get('x-middleware-rewrite')).toContain('/login')
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull()
   })
 
   test('a good token saves the user and keeps the login', async () => {
