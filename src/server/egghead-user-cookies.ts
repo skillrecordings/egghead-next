@@ -22,8 +22,9 @@ function expireCookie(
 }
 
 export function setUserCookie(res: NextResponse, user: any) {
-  if (user) {
-    res.cookies.set(EGGHEAD_USER_COOKIE_KEY, serializeUserCookie(user), {
+  const value = serializeUserCookie(user)
+  if (value) {
+    res.cookies.set(EGGHEAD_USER_COOKIE_KEY, value, {
       maxAge: 1000 * 60 * 60 * 24 * 2, // 2 days in milliseconds
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',

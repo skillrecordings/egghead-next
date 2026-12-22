@@ -69,7 +69,6 @@ export async function getMiddlewareResponse(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith(SEARCH_PAGE_PATH)) {
     switch (true) {
       case isLoggedInMember:
-      case Boolean(user?.id):
       case isMember:
         response = NextResponse.next()
         break

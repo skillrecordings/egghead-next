@@ -9,7 +9,13 @@
  * personal. The browser has the full user in localStorage. This cookie isn't
  * signed, so don't use it to decide whose data to show.
  */
-const USER_COOKIE_FIELDS = ['id', 'is_pro', 'is_instructor'] as const
-
-export const serializeUserCookie = (user: Record<string, any>): string =>
-  JSON.stringify(user, [...USER_COOKIE_FIELDS])
+export const serializeUserCookie = (
+  user?: Record<string, any> | null,
+): string | null =>
+  user
+    ? JSON.stringify({
+        id: Number(user.id),
+        is_pro: Boolean(user.is_pro),
+        is_instructor: Boolean(user.is_instructor),
+      })
+    : null

@@ -25,7 +25,7 @@ jest.mock('@upstash/ratelimit', () => ({
 
 const member = {id: 42, email: 'member@example.com', is_pro: true}
 // What the user cookie keeps of them.
-const saved = {id: member.id, is_pro: member.is_pro}
+const saved = {id: 42, is_pro: true, is_instructor: false}
 const realFetch = global.fetch
 const fetchMock = jest.fn()
 

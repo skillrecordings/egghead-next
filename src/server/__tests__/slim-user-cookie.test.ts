@@ -8,6 +8,7 @@ import {NextRequest} from 'next/server'
 import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
 import {extractUserContext} from '@/lib/logging'
 import {middleware} from '@/middleware'
+import {serializeUserCookie} from '@/utils/user-cookie'
 
 const mockLimit = jest.fn()
 jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
@@ -112,10 +113,11 @@ describe('a cookie saved before this change', () => {
       '/user/membership',
     )
     expect(JSON.parse(savedUser(response)!)).toEqual(slim)
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      expect.stringContaining('/users/current'),
-      expect.anything(),
-    )
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes('/users/current'),
+      ),
+    ).toBe(false)
   })
 
   test('the small one is left alone after that', async () => {
@@ -134,13 +136,48 @@ describe('a cookie saved before this change', () => {
   })
 })
 
-test('search never limits someone signed in, member or not', async () => {
-  mockLimit.mockResolvedValue({success: false})
-  const response = await visit(
-    JSON.stringify({id: 42, is_pro: false, is_instructor: false}),
-    '/q',
+test('it is the same size and shape whatever Rails sends', () => {
+  expect(serializeUserCookie({id: '42', is_pro: 'x'.repeat(5000)})).toBe(
+    JSON.stringify(slim),
   )
+  expect(serializeUserCookie({id: 42})).toBe(
+    JSON.stringify({id: 42, is_pro: false, is_instructor: false}),
+  )
+})
 
-  expect(response.headers.get('location')).toBeNull()
-  expect(mockLimit).not.toHaveBeenCalled()
+test('nobody has no cookie', () => {
+  expect(serializeUserCookie(null)).toBeNull()
+  expect(serializeUserCookie(undefined)).toBeNull()
+})
+
+test.each(['/pricing', '/q'])(
+  'a logged-out visit to %s sets no cookie',
+  async (path) => {
+    const response = await middleware(
+      new NextRequest(`https://egghead.io${path}`),
+    )
+
+    expect(response.headers.get('set-cookie')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  },
+)
+
+describe('search', () => {
+  beforeEach(() => mockLimit.mockResolvedValue({success: false}))
+
+  test('limits someone signed in without a membership', async () => {
+    const response = await visit(
+      JSON.stringify({...slim, is_pro: false, email: 'member@example.com'}),
+      '/q',
+    )
+
+    expect(response.headers.get('location')).toContain('/blocked')
+  })
+
+  test("doesn't limit a member", async () => {
+    const response = await visit(JSON.stringify(slim), '/q')
+
+    expect(response.headers.get('location')).toBeNull()
+    expect(mockLimit).not.toHaveBeenCalled()
+  })
 })
