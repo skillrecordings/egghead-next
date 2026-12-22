@@ -1,14 +1,14 @@
 /**
  * @jest-environment node
  *
- * Someone's last payment is only ever shown to them. These run each page's real
+ * Someone's last payment is only ever shown to them. These run the page's real
  * getServerSideProps, with Rails, the database and Stripe faked.
  */
 import {pgQuery} from '@/db'
 import {stripeAdapter} from '@/adapters/stripe-adapter'
 import {getServerSideProps as forever} from '@/pages/forever'
-import {getServerSideProps as claudeCode} from '@/pages/workshop/claude-code'
-import {getServerSideProps as cursor} from '@/pages/workshop/cursor'
+import * as claudeCode from '@/pages/workshop/claude-code'
+import * as cursor from '@/pages/workshop/cursor'
 
 jest.mock('@/db', () => ({pgQuery: jest.fn()}))
 jest.mock('@/adapters/stripe-adapter', () => ({
@@ -33,6 +33,7 @@ const amounts: Record<string, number> = {sub_mine: 25000, sub_victim: 9900}
 const realFetch = global.fetch
 const fetchMock = jest.fn()
 const logged = jest.fn()
+const setHeader = jest.fn()
 
 const load = async (page: any, token?: string, userCookie?: unknown) => {
   const cookies: Record<string, string> = {}
@@ -42,7 +43,7 @@ const load = async (page: any, token?: string, userCookie?: unknown) => {
     req: {cookies, headers: {}, method: 'GET', url: '/'},
     res: {
       getHeader: () => undefined,
-      setHeader: () => undefined,
+      setHeader,
       statusCode: 200,
     },
     query: {},
@@ -53,6 +54,7 @@ const load = async (page: any, token?: string, userCookie?: unknown) => {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  process.env.NEXT_PUBLIC_AUTH_DOMAIN = 'https://rails.example'
   for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
     jest.spyOn(console, level).mockImplementation(logged)
   }
@@ -92,13 +94,14 @@ afterAll(() => {
   global.fetch = realFetch
 })
 
-describe.each([
-  ['/forever', forever],
-  ['/workshop/claude-code', claudeCode],
-  ['/workshop/cursor', cursor],
-])('%s', (_path, page) => {
+test('the workshop pages load nothing on the server', () => {
+  expect(claudeCode).not.toHaveProperty('getServerSideProps')
+  expect(cursor).not.toHaveProperty('getServerSideProps')
+})
+
+describe('/forever', () => {
   test("a made-up token and someone else's email gets nothing", async () => {
-    const props = await load(page, 'made-up', {email: VICTIM.email})
+    const props = await load(forever, 'made-up', {email: VICTIM.email})
 
     expect(props.lastCharge ?? null).toBeNull()
     expect(pgQuery).not.toHaveBeenCalled()
@@ -106,18 +109,18 @@ describe.each([
   })
 
   test("my token and someone else's details never reaches theirs", async () => {
-    await load(page, 'my-token', VICTIM)
+    await load(forever, 'my-token', VICTIM)
 
     expect(stripeAdapter.getSubscription).not.toHaveBeenCalledWith('sub_victim')
   })
 
   test('nobody signed in gets nothing', async () => {
-    expect(await load(page, undefined, VICTIM)).toEqual({})
+    expect(await load(forever, undefined, VICTIM)).toEqual({})
     expect(pgQuery).not.toHaveBeenCalled()
   })
 
   test('no emails or Stripe ids go into the logs', async () => {
-    await load(page, 'my-token', ME)
+    await load(forever, 'my-token', ME)
 
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(
       /example\.com|sub_|cus_/,
@@ -130,8 +133,66 @@ test('a member sees their own amount, and the page carries nothing else', async 
 
   expect(await load(forever, 'my-token')).toEqual({lastCharge: mine})
   expect(await load(forever, 'my-token', VICTIM)).toEqual({lastCharge: mine})
-  expect(pgQuery).toHaveBeenLastCalledWith(expect.any(String), [ME.id])
+  expect(pgQuery).toHaveBeenLastCalledWith(
+    expect.stringMatching(/order by .*created_at desc.*\s+limit 1/),
+    [ME.id],
+  )
+  expect(fetchMock).toHaveBeenCalled()
+  for (const [url] of fetchMock.mock.calls) {
+    expect(url).toBe('https://rails.example/api/v1/users/current?minimal=true')
+  }
 })
+
+test.each([
+  ['signed in', 'my-token'],
+  ['refused', 'made-up'],
+  ['signed out', undefined],
+])('nothing may cache the page: %s', async (_name, token) => {
+  await load(forever, token)
+
+  expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
+})
+
+test.each([
+  [
+    'the database',
+    () => jest.mocked(pgQuery),
+    {code: '42703'},
+    {stage: 'db', error_type: 'Error', error_code: '42703'},
+  ],
+  [
+    'Stripe',
+    () => jest.mocked(stripeAdapter.getSubscription),
+    {type: 'StripeInvalidRequestError', code: 'resource_missing'},
+    {
+      stage: 'stripe',
+      error_type: 'StripeInvalidRequestError',
+      error_code: 'resource_missing',
+    },
+  ],
+  [
+    'Stripe, with odd error fields,',
+    () => jest.mocked(stripeAdapter.getSubscription),
+    {type: 'me@example.com', code: {id: 'sub_mine'}},
+    {stage: 'stripe', error_type: 'Error'},
+  ],
+])(
+  'when %s fails, the page still loads and the log says where, not who',
+  async (_name, dependency, fields, expected) => {
+    dependency().mockRejectedValueOnce(
+      Object.assign(new Error('No such subscription: sub_mine'), fields),
+    )
+
+    expect(await load(forever, 'my-token')).toEqual({lastCharge: null})
+    const lines = logged.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes('subscription.last_charge_failed'))
+      .map((line) => JSON.parse(line))
+    expect(lines).toEqual([
+      {event: 'subscription.last_charge_failed', ...expected},
+    ])
+  },
+)
 
 test.each<[string, () => Promise<Response>]>([
   ['Rails is down', async () => new Response('<h1>Sorry</h1>', {status: 502})],
@@ -140,12 +201,20 @@ test.each<[string, () => Promise<Response>]>([
     async () => new Response('{"id":7}', {status: 500}),
   ],
   ['Rails answers with nobody', async () => new Response('{}', {status: 200})],
-  ...['0', '-7', '7.5', '"7"', 'true', '[7]', 'null'].map(
-    (id): [string, () => Promise<Response>] => [
-      `Rails answers with the id ${id}`,
-      async () => new Response(`{"id":${id}}`, {status: 200}),
-    ],
-  ),
+  ...[
+    '0',
+    '-7',
+    '7.5',
+    '9007199254740993',
+    '1e300',
+    '"7"',
+    'true',
+    '[7]',
+    'null',
+  ].map((id): [string, () => Promise<Response>] => [
+    `Rails answers with the id ${id}`,
+    async () => new Response(`{"id":${id}}`, {status: 200}),
+  ]),
   [
     'the network fails',
     async () => {

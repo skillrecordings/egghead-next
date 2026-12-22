@@ -8,7 +8,9 @@ import {
 import {lookupUser} from '../lib/current-user'
 import {
   cioCustomerIsMember,
-  clearCustomerCookie,
+  clearCustomerIdCookie,
+  clearCustomerObjectCookie,
+  serializeCustomerCookie,
   setCustomerCookie,
 } from './customer-io-cookies'
 import {loadCio} from '../lib/customer'
@@ -32,12 +34,6 @@ const sameCookieValue = (
   }
 }
 
-const serializeCustomerCookie = (customer: any) => {
-  if (!customer) return null
-  const {id, attributes} = customer
-  return JSON.stringify({id, attributes})
-}
-
 const serializeUserCookie = (user: any) => {
   if (!user) return null
   return JSON.stringify(user)
@@ -59,10 +55,15 @@ export async function getCookiesForRequest(req: NextRequest) {
   // leave the login alone.
   const isUserUnknown = lookup?.status === 'unknown'
 
-  const customerId = user?.contact_id
-    ? user.contact_id
-    : req.cookies.get(CIO_IDENTIFIER_KEY)?.value ||
-      req.nextUrl.searchParams.get(CIO_IDENTIFIER_KEY)
+  // Look Customer.io up only when Rails itself just told us who this is, by
+  // their own contact id. The `cio_id` cookie and query, and the unsigned user
+  // cookie, are all visitor-controlled, so none of them can pick a profile.
+  // Someone known only from the user cookie gets no lookup, and their
+  // membership comes from that cookie's `is_pro` and `is_instructor`.
+  const customerId =
+    lookup?.status === 'user' && lookup.source === 'rails'
+      ? lookup.user.contact_id
+      : null
 
   const customer = customerId
     ? await loadCio(customerId, req.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value)
@@ -109,11 +110,17 @@ export function setCookiesForResponse(
         setCustomerCookie(res, customer)
       }
     } catch (e) {
-      clearCustomerCookie(res)
+      clearCustomerIdCookie(res)
+      clearCustomerObjectCookie(res)
       console.error('error setting user cookie', e)
     }
-  } else if (hasCioIdCookie || hasCioObjectCookie) {
-    clearCustomerCookie(res)
+  } else {
+    // Old ones hold the whole profile, email and location included, so clear
+    // it for everyone.
+    if (hasCioObjectCookie) clearCustomerObjectCookie(res)
+    // A logged-out visitor's `cio_id` is set by the browser for client-side
+    // identify, so leave that one alone.
+    if (user && hasCioIdCookie) clearCustomerIdCookie(res)
   }
 
   if (user) {

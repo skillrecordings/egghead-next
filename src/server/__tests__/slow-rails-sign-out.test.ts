@@ -172,7 +172,10 @@ describe("when we can't tell who someone is", () => {
     const response = await visit(undefined, '/pricing', memberCookies)
 
     expect(response.headers.get('x-middleware-rewrite')).toBeNull()
-    expect(response.headers.get('set-cookie')).toBeNull()
+    // Their login stays. Only the saved Customer.io profile goes.
+    expect(response.cookies.getAll()).toEqual([
+      expect.objectContaining({name: CIO_CUSTOMER_OBJECT_KEY, value: ''}),
+    ])
   })
 
   test('search leaves the login alone too', async () => {
@@ -209,11 +212,19 @@ describe('when Rails answers', () => {
     }
   })
 
-  test('a member with a refused token is asked to log in', async () => {
+  test('a Customer.io cookie alone no longer routes a visitor anywhere', async () => {
+    // Membership comes from the token now, not a client-set cookie.
     railsAnswers('', 403)
     const response = await visit(undefined, '/pricing', memberCookies)
 
-    expect(response.headers.get('x-middleware-rewrite')).toContain('/login')
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull()
+    // The browser set their `cio_id`, so it isn't ours to clear.
+    expect(response.cookies.get(CIO_IDENTIFIER_KEY)).toBeUndefined()
+    // Only Rails was asked, not Customer.io.
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      '/api/v1/users/current',
+    )
   })
 
   test('a good token saves the user and keeps the login', async () => {

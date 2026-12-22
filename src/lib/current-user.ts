@@ -6,9 +6,12 @@ import {logEvent} from '@/utils/structured-log'
  * - `rejected`: Rails refused it. This is the only answer that means signed out.
  * - `unknown`: we couldn't tell. Rails was slow, down, or limiting us, so the
  *   token may well be fine. Never delete a login over this.
+ *
+ * `source` says where the user came from. The user cookie isn't signed, so a
+ * visitor can put anything in it. Only `rails` proves who someone is.
  */
 export type UserLookup =
-  | {status: 'user'; user: any}
+  | {status: 'user'; user: any; source: 'cookie' | 'rails'}
   | {status: 'rejected'}
   | {status: 'unknown'}
 
@@ -86,7 +89,7 @@ async function fetchEggheadUser(
     }
 
     return user?.id
-      ? {status: 'user', user}
+      ? {status: 'user', user, source: 'rails'}
       : unknown('no_user_id', response.status)
   } catch {
     return unknown(controller.signal.aborted ? 'timeout' : 'network_error')
@@ -106,7 +109,7 @@ export const lookupUser = async (
   if (userCookie) {
     try {
       const user = JSON.parse(userCookie)
-      if (user?.id) return {status: 'user', user}
+      if (user?.id) return {status: 'user', user, source: 'cookie'}
     } catch {
       // An unreadable cookie is the same as none.
     }

@@ -404,9 +404,10 @@ export async function loadLesson(
     metadataIsDegraded &&
     lessonMetadataFromCourseBuilder?.free_forever !== true
   ) {
-    // CB overrides can contain paid text and download targets. Without Rails
-    // metadata or positive CB proof of free access, expose only public shell
-    // fields, not a spread-minus-known-secrets that can grow new leaks later.
+    // Body and transcript are public by policy, as on Rails, but CB overrides
+    // can hold download targets too. Without Rails metadata or positive CB proof
+    // of free access, expose only public shell fields, not a spread minus known
+    // secrets that can grow new leaks later.
     lessonMetadata = {
       id: lessonMetadata.id,
       slug: lessonMetadata.slug,
@@ -502,9 +503,12 @@ export const isOpenLesson = (lesson: {
  *
  * - `lesson_view_url` and `complete_url`: the player fetches them per viewer
  *   with `loadLessonViewUrl`.
- * - a paid lesson's streams: the page asks `getLessonbySlug` for them. A
- *   lesson counts as paid unless we know it isn't. That's stricter than Rails
- *   on purpose: a Pro lesson in a free series is asked for again too.
+ * - a paid lesson's streams, including a Mux playback id: the page asks
+ *   `getLessonbySlug` for its streams. A lesson counts as paid unless we know it
+ *   isn't. That's stricter than Rails on purpose: a Pro lesson in a free series
+ *   is asked for again too.
+ * - a thumbnail on Mux, unless the lesson is open: its address has the playback
+ *   id in it. We can't tell which lessons in the course list are open.
  * - a download link, unless it's our own route, which checks membership.
  * - progress: the page asks `progress.forLesson`.
  */
@@ -518,6 +522,8 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
   if (!isOpenLesson(shared)) {
     if (shared.hls_url) shared.hls_url = null
     if (shared.dash_url) shared.dash_url = null
+    if (shared.muxPlaybackId) shared.muxPlaybackId = null
+    if (isOnMux(shared.thumb_url)) shared.thumb_url = null
   }
   const {download_url} = shared
   const isOurDownload =
@@ -526,14 +532,19 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
   if (Array.isArray(shared.collection?.lessons)) {
     shared.collection = {
       ...shared.collection,
-      lessons: shared.collection.lessons.map((item: Record<string, any>) =>
-        item?.completed ? {...item, completed: false} : item,
-      ),
+      lessons: shared.collection.lessons.map((item: Record<string, any>) => ({
+        ...item,
+        ...(item?.completed && {completed: false}),
+        ...(isOnMux(item?.thumb_url) && {thumb_url: null}),
+      })),
     }
   }
 
   return shared as T
 }
+
+const isOnMux = (url: unknown) =>
+  typeof url === 'string' && /\bmux\.com\b/i.test(url)
 
 const loadLessonViewUrlQuery = /* GraphQL */ `
   query getLessonViewUrl($slug: String!) {
