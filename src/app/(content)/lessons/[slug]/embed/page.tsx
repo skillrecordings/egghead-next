@@ -29,6 +29,7 @@ export default async function LessonEmbedPage({params}: Props) {
 
   // Course Builder may hold the video, but it doesn't mark every open lesson as
   // free. `loadLesson` has Rails' answer and Course Builder's together.
+  // The Course Builder lookup answers null when its database is down.
   let railsUnavailable = false
   const [courseBuilderLesson, lesson] = await Promise.all([
     getCourseBuilderLesson(slug),
@@ -40,9 +41,10 @@ export default async function LessonEmbedPage({params}: Props) {
       {
         includeComments: false,
         allowRuntimeCaches: false,
-        // A 200 means Rails is up and just can't answer for this lesson.
-        onMetadataDegraded: (status) => {
-          railsUnavailable = status !== 200
+        // Not called when Rails says the lesson doesn't exist. Anything else,
+        // GraphQL errors in a 200 included, may be over in a minute.
+        onMetadataDegraded: () => {
+          railsUnavailable = true
         },
       },
     ).catch((error: unknown) => {
@@ -60,6 +62,9 @@ export default async function LessonEmbedPage({params}: Props) {
   const isOpen = isOpenLesson(lesson)
   // Without Rails, an open lesson can look paid. Throw, so the last good page
   // stays up instead of an hour of links where a video used to play.
+  // The cost: a deploy starts with no saved pages, so if Rails is down right
+  // after one, embeds that Course Builder doesn't mark free are errors until
+  // Rails is back.
   if (!isOpen && railsUnavailable) throw new LessonMetadataUnavailableError()
 
   const playbackId = isOpen

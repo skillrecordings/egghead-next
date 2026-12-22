@@ -2,22 +2,21 @@
  * @jest-environment node
  *
  * An embed is on other people's sites, for everyone. Open lessons play there;
- * any other lesson is a link. This runs the real page and the real loadLesson,
- * with Rails and Course Builder faked. The fake player prints everything the
- * page hands to the browser.
+ * any other lesson is a link. This runs the real page, loadLesson and Course
+ * Builder lookup, with only Rails and the database faked. The fake player prints
+ * everything the page hands to the browser.
  */
 import * as React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {getCourseBuilderLesson} from '@/lib/get-course-builder-metadata'
 import LessonEmbedPage from '@/app/(content)/lessons/[slug]/embed/page'
 
 const mockRequest = jest.fn()
 jest.mock('@/utils/configured-graphql-client', () => ({
   getGraphQLClient: () => ({request: mockRequest}),
 }))
-jest.mock('@/lib/get-course-builder-metadata', () => ({
-  getCourseBuilderLesson: jest.fn(),
-  getCourseBuilderLessonCourse: jest.fn(),
+const mockGetConnection = jest.fn()
+jest.mock('mysql2/promise', () => ({
+  createPool: () => ({getConnection: () => mockGetConnection()}),
 }))
 jest.mock('@/lib/upstash-redis', () => ({getRedis: () => null}))
 jest.mock('@/utils/structured-log', () => ({
@@ -43,21 +42,60 @@ const RAILS_LESSON = {
   dash_url: 'https://media.example/some-lesson.mpd',
   thumb_url: 'https://image.mux.com/rails-id/thumbnail.png',
 }
+// A row as Course Builder's database returns it: a post, joined to its video.
 const COURSE_BUILDER_LESSON = {
-  title: 'Some Lesson',
-  muxPlaybackId: 'cb-id',
-  muxAssetId: 'cb-asset',
+  id: 'post_abc12',
+  type: 'post',
+  createdById: 'some-user',
+  createdAt: new Date('2025-01-01'),
+  updatedAt: new Date('2025-01-01'),
+  deletedAt: null,
+  name: 'Some Instructor',
+  image: null,
+  fields: {
+    title: 'Some Lesson',
+    slug: 'some-lesson',
+    body: 'every word',
+    state: 'published',
+    visibility: 'public',
+    access: 'pro',
+    postType: 'lesson',
+    github: 'https://github.example/some-lesson',
+  } as Record<string, unknown>,
+  video_fields: {
+    state: 'ready',
+    transcript: 'every word',
+    muxAssetId: 'cb-asset',
+    muxPlaybackId: 'cb-id',
+  },
 }
+const withFields = (fields: Record<string, unknown>) => ({
+  ...COURSE_BUILDER_LESSON,
+  fields: {...COURSE_BUILDER_LESSON.fields, ...fields},
+})
 const LINK = 'href="/lessons/some-lesson"'
 
 const rails = (lesson: Record<string, unknown>) =>
   mockRequest.mockResolvedValue({lesson: {...RAILS_LESSON, ...lesson}})
-const railsFails = (status: number) =>
+const railsFails = (status?: number) =>
   mockRequest.mockRejectedValue(
-    Object.assign(new Error('failed'), {response: {status}}),
+    Object.assign(new Error('failed'), status && {response: {status}}),
   )
-const courseBuilder = (lesson: object | null) =>
-  jest.mocked(getCourseBuilderLesson).mockResolvedValue(lesson as any)
+const courseBuilder = (row: typeof COURSE_BUILDER_LESSON | null) =>
+  mockGetConnection.mockResolvedValue({
+    execute: async (sql: string) => [
+      row && sql.includes('video_fields')
+        ? [
+            {
+              ...row,
+              fields: JSON.stringify(row.fields),
+              video_fields: JSON.stringify(row.video_fields),
+            },
+          ]
+        : [],
+    ],
+    release: () => {},
+  })
 
 const embed = async () =>
   renderToStaticMarkup(
@@ -79,10 +117,15 @@ const expectOnlyThePlayer = (html: string, muxPlaybackId: string) => {
 
 beforeEach(() => {
   jest.resetAllMocks()
+  for (const level of ['log', 'warn', 'error'] as const) {
+    jest.spyOn(console, level).mockImplementation(() => {})
+  }
+  process.env.COURSE_BUILDER_DATABASE_URL = 'mysql://database.example/cb'
   global.fetch = jest.fn(async () => new Response('', {status: 503})) as any
 })
 afterAll(() => {
   global.fetch = realFetch
+  delete process.env.COURSE_BUILDER_DATABASE_URL
 })
 
 describe.each([
@@ -114,11 +157,35 @@ describe.each([
   )
 })
 
+describe('when Rails says a lesson is paid', () => {
+  beforeEach(() => rails({is_pro_content: true, free_forever: false}))
+
+  test('Course Builder marking it free opens it', async () => {
+    courseBuilder(withFields({access: 'free'}))
+    expectOnlyThePlayer(await embed(), 'cb-id')
+  })
+
+  test.each([
+    {access: 'pro'},
+    {access: 'public'},
+    {access: 'FREE'},
+    {access: true},
+    {access: null},
+    {access: undefined},
+    {is_pro_content: false},
+    {free_forever: true},
+    {freeForever: true},
+  ])('nothing else in Course Builder opens it: %p', async (fields) => {
+    courseBuilder(withFields(fields))
+    expectOnlyALink(await embed())
+  })
+})
+
 describe('a lesson only Course Builder knows', () => {
   beforeEach(() => railsFails(404))
 
   test('plays inline when Course Builder says it is free', async () => {
-    courseBuilder({...COURSE_BUILDER_LESSON, free_forever: true})
+    courseBuilder(withFields({access: 'free'}))
     expectOnlyThePlayer(await embed(), 'cb-id')
   })
 
@@ -128,8 +195,32 @@ describe('a lesson only Course Builder knows', () => {
   })
 })
 
+test('a lesson neither knows is a 404', async () => {
+  railsFails(404)
+  courseBuilder(null)
+  await expect(embed()).rejects.toThrow('NEXT_NOT_FOUND')
+})
+
+describe('when Course Builder is down', () => {
+  beforeEach(() => {
+    mockGetConnection.mockRejectedValue(new Error('connect ETIMEDOUT'))
+  })
+
+  test('an open lesson plays from Rails', async () => {
+    rails({is_pro_content: false})
+    expectOnlyThePlayer(await embed(), 'rails-id')
+    expect(mockGetConnection).toHaveBeenCalled()
+  })
+
+  test('a paid lesson is still a link', async () => {
+    rails({is_pro_content: true})
+    expectOnlyALink(await embed())
+  })
+})
+
 describe('when Rails is down', () => {
-  test.each([403, 429, 502])(
+  // A 200 here is GraphQL errors, and undefined is a network failure.
+  test.each([200, 403, 429, 502, undefined])(
     'throws, so the last good page stays up: %p',
     async (status) => {
       railsFails(status)
@@ -142,15 +233,9 @@ describe('when Rails is down', () => {
 
   test('a lesson Course Builder says is free still plays', async () => {
     railsFails(502)
-    courseBuilder({...COURSE_BUILDER_LESSON, free_forever: true})
+    courseBuilder(withFields({access: 'free'}))
     expectOnlyThePlayer(await embed(), 'cb-id')
   })
-})
-
-test('is a link when Rails is up but cannot answer for this lesson', async () => {
-  railsFails(200)
-  courseBuilder(COURSE_BUILDER_LESSON)
-  expectOnlyALink(await embed())
 })
 
 test('an open lesson without a video we can play is a link, not a blank page', async () => {
