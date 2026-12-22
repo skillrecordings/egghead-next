@@ -42,8 +42,14 @@ const checkRateLimit = async (ip: string) => {
  */
 export async function getMiddlewareResponse(req: NextRequest) {
   let response = NextResponse.next()
-  const {user, customer, isMember, isLoggedInMember, shouldClearAccessToken} =
-    await getCookiesForRequest(req)
+  const {
+    user,
+    customer,
+    isMember,
+    isLoggedInMember,
+    shouldClearAccessToken,
+    isUserUnknown,
+  } = await getCookiesForRequest(req)
 
   if (req.nextUrl.pathname.startsWith(PRICING_PAGE_PATH)) {
     switch (true) {
@@ -85,6 +91,7 @@ export async function getMiddlewareResponse(req: NextRequest) {
     user,
     customer,
     shouldClearAccessToken,
+    isUserUnknown,
   )
 
   return response
