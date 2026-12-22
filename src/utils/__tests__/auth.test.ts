@@ -174,6 +174,7 @@ describe('Auth.refreshUser', () => {
       email: 'learner@example.com',
       contact_id: 'cio_123',
       name: 'Learner',
+      purchased: [{id: 1, title: 'A Course'}],
     }
     mockHttp.get.mockResolvedValue({status: 200, data: user})
 
@@ -182,9 +183,12 @@ describe('Auth.refreshUser', () => {
 
     expect(result).toEqual(user)
     expect(localStorage.getItem(USER_KEY)).toBe(JSON.stringify(user))
-    expect(mockCookieStore.get(EGGHEAD_USER_COOKIE_KEY)).toBe(
-      JSON.stringify(user),
-    )
+    // The browser keeps the whole user. The cookie only has room for a few fields.
+    expect(JSON.parse(mockCookieStore.get(EGGHEAD_USER_COOKIE_KEY)!)).toEqual({
+      id: 42,
+      email: 'learner@example.com',
+      contact_id: 'cio_123',
+    })
     expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('cio_123')
     expect(mockAnalytics.identify).toHaveBeenCalledWith(user)
   })

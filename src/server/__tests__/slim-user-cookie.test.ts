@@ -1,0 +1,142 @@
+/**
+ * @jest-environment node
+ *
+ * The `eh_user` cookie has to fit in a browser, whatever someone has bought.
+ * These run the real middleware with only the network faked.
+ */
+import {NextRequest} from 'next/server'
+import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
+import {extractUserContext} from '@/lib/logging'
+import {middleware} from '@/middleware'
+
+jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
+jest.mock('@vercel/kv', () => ({kv: {}}))
+jest.mock('@upstash/ratelimit', () => ({
+  Ratelimit: class {
+    static slidingWindow() {}
+    limit = async () => ({success: true})
+  },
+}))
+
+const slim = {
+  id: 42,
+  email: 'member@example.com',
+  contact_id: '00000000-0000-0000-0000-000000000000',
+  is_pro: true,
+  is_instructor: false,
+}
+
+const purchase = {
+  id: 100000,
+  guid: '00000000-0000-0000-0000-000000000000',
+  price: '100.0',
+  slug: 'some-course-bundle',
+  title: 'Some Course Bundle',
+  type: 'Playlist',
+  site: 'some_site',
+  url: 'https://rails.example/api/v1/sellable_purchases/00000000-0000-0000-0000-000000000000',
+  progress_url:
+    'https://rails.example/api/v1/bundles/some-course-bundle/progress',
+  purchase_state: 'paid',
+  created_at: '2020-01-01T00:00:00.000Z',
+}
+
+const heavyBuyer = {
+  ...slim,
+  name: 'Sample Member',
+  avatar_url: 'https://avatars.example/a.png',
+  roles: ['user'],
+  accounts: [{slug: 'account-000000', role: 'owner'}],
+  purchased: Array(50).fill(purchase),
+}
+
+const realFetch = global.fetch
+const fetchMock = jest.fn()
+
+const visit = (userCookie?: string) => {
+  const cookies = [`${ACCESS_TOKEN_KEY}=a-token`]
+  if (userCookie) {
+    cookies.push(`${EGGHEAD_USER_COOKIE_KEY}=${encodeURIComponent(userCookie)}`)
+  }
+  return middleware(
+    new NextRequest('https://egghead.io/pricing', {
+      headers: {cookie: cookies.join('; ')},
+    }),
+  )
+}
+
+const savedUser = (response: Awaited<ReturnType<typeof visit>>) =>
+  response.cookies.get(EGGHEAD_USER_COOKIE_KEY)?.value
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  global.fetch = fetchMock as any
+})
+
+afterAll(() => {
+  global.fetch = realFetch
+})
+
+const railsSays = (user: unknown) =>
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('/users/current')
+      ? new Response(JSON.stringify(user), {status: 200})
+      : new Response('{}', {status: 200}),
+  )
+
+test('someone with 50 purchases gets a cookie that fits', async () => {
+  railsSays(heavyBuyer)
+  const saved = savedUser(await visit())!
+
+  expect(encodeURIComponent(JSON.stringify(heavyBuyer)).length).toBeGreaterThan(
+    4096,
+  )
+  expect(
+    `${EGGHEAD_USER_COOKIE_KEY}=${encodeURIComponent(saved)}`.length,
+  ).toBeLessThan(4000)
+  expect(JSON.parse(saved)).toEqual(slim)
+})
+
+test('it fits with the longest email there can be', async () => {
+  railsSays({...heavyBuyer, email: `${'+'.repeat(241)}@example.com`})
+  const saved = savedUser(await visit())!
+
+  expect(encodeURIComponent(saved).length).toBeLessThan(4000)
+})
+
+describe('a cookie saved before this change', () => {
+  const oldCookie = JSON.stringify({
+    ...slim,
+    name: 'Sample Member',
+    purchased: [purchase],
+  })
+
+  test('still signs them in, and is replaced with the small one', async () => {
+    railsSays(heavyBuyer)
+    const response = await visit(oldCookie)
+
+    expect(response.headers.get('x-middleware-rewrite')).toContain(
+      '/user/membership',
+    )
+    expect(JSON.parse(savedUser(response)!)).toEqual(slim)
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/users/current'),
+      expect.anything(),
+    )
+  })
+
+  test('the small one is left alone after that', async () => {
+    railsSays(heavyBuyer)
+    const saved = savedUser(await visit(oldCookie))!
+
+    expect(savedUser(await visit(saved))).toBeUndefined()
+  })
+
+  test('our logs find the user id in either', () => {
+    const userId = (cookie: string) =>
+      extractUserContext(`eh_user=${encodeURIComponent(cookie)}`).user_id
+
+    expect(userId(oldCookie)).toBe(42)
+    expect(userId(JSON.stringify(slim))).toBe(42)
+  })
+})

@@ -6,6 +6,7 @@ import cookie from './cookies'
 import * as serverCookie from 'cookie'
 import getAccessTokenFromCookie from './get-access-token-from-cookie'
 import {logEvent} from './structured-log'
+import {serializeUserCookie} from './user-cookie'
 import {
   ACCESS_TOKEN_KEY as CONFIG_ACCESS_TOKEN,
   EGGHEAD_USER_COOKIE_KEY,
@@ -343,7 +344,7 @@ export default class Auth {
             cookie.set(CIO_IDENTIFIER_KEY, data.contact_id)
           }
           localStorage.setItem(USER_KEY, JSON.stringify(data))
-          cookie.set(EGGHEAD_USER_COOKIE_KEY, JSON.stringify(data), {
+          cookie.set(EGGHEAD_USER_COOKIE_KEY, serializeUserCookie(data), {
             domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
             sameSite: 'lax',
             secure: process.env.NODE_ENV === 'production',
