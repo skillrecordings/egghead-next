@@ -42,15 +42,23 @@ const checkRateLimit = async (ip: string) => {
  */
 export async function getMiddlewareResponse(req: NextRequest) {
   let response = NextResponse.next()
-  const {user, customer, isMember, isLoggedInMember, shouldClearAccessToken} =
-    await getCookiesForRequest(req)
+  const {
+    user,
+    customer,
+    isMember,
+    isLoggedInMember,
+    shouldClearAccessToken,
+    isUserUnknown,
+  } = await getCookiesForRequest(req)
 
   if (req.nextUrl.pathname.startsWith(PRICING_PAGE_PATH)) {
     switch (true) {
       case isLoggedInMember:
         response = rewriteToPath('/user/membership', req)
         break
-      case isMember:
+      // A member who isn't signed in. If we couldn't tell, they may well be, so
+      // don't ask them to log in.
+      case isMember && !isUserUnknown:
         response = rewriteToPath('/login', req)
         break
       default:
@@ -85,6 +93,7 @@ export async function getMiddlewareResponse(req: NextRequest) {
     user,
     customer,
     shouldClearAccessToken,
+    isUserUnknown,
   )
 
   return response

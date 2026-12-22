@@ -5,7 +5,7 @@ import {
   CIO_IDENTIFIER_KEY,
   EGGHEAD_USER_COOKIE_KEY,
 } from '../config'
-import {loadUser} from '../lib/current-user'
+import {lookupUser} from '../lib/current-user'
 import {
   cioCustomerIsMember,
   clearCustomerCookie,
@@ -46,15 +46,18 @@ const serializeUserCookie = (user: any) => {
 export async function getCookiesForRequest(req: NextRequest) {
   const eggheadAccessToken = req.cookies.get(ACCESS_TOKEN_KEY)
     ?.value as unknown as string
-  const hadAccessToken = Boolean(eggheadAccessToken)
 
-  const user =
-    eggheadAccessToken &&
-    (await loadUser(
-      eggheadAccessToken,
-      req.cookies.get(EGGHEAD_USER_COOKIE_KEY)?.value,
-    ))
-  const shouldClearAccessToken = hadAccessToken && !user
+  const lookup = eggheadAccessToken
+    ? await lookupUser(
+        eggheadAccessToken,
+        req.cookies.get(EGGHEAD_USER_COOKIE_KEY)?.value,
+      )
+    : null
+  const user = lookup?.status === 'user' ? lookup.user : null
+  const shouldClearAccessToken = lookup?.status === 'rejected'
+  // We couldn't ask Rails in time. Show the signed-out page this once, but
+  // leave the login alone.
+  const isUserUnknown = lookup?.status === 'unknown'
 
   // Look Customer.io up only for the person Rails vouched for, by their own
   // contact id. A `cio_id` from the cookie or the query is visitor-controlled,
@@ -68,7 +71,14 @@ export async function getCookiesForRequest(req: NextRequest) {
   const isMember = cioCustomerIsMember(customer, user)
   const isLoggedInMember = Boolean(isMember && user)
 
-  return {user, customer, isMember, isLoggedInMember, shouldClearAccessToken}
+  return {
+    user,
+    customer,
+    isMember,
+    isLoggedInMember,
+    shouldClearAccessToken,
+    isUserUnknown,
+  }
 }
 
 export function setCookiesForResponse(
@@ -77,6 +87,7 @@ export function setCookiesForResponse(
   user: any,
   customer: any,
   shouldClearAccessToken = false,
+  isUserUnknown = false,
 ) {
   const hasCioIdCookie = req.cookies.has(CIO_IDENTIFIER_KEY)
   const hasCioObjectCookie = req.cookies.has(CIO_CUSTOMER_OBJECT_KEY)
@@ -115,12 +126,17 @@ export function setCookiesForResponse(
       clearUserCookie(res)
       console.error('error setting user cookie', e)
     }
-  } else if (hasUserCookie) {
+  } else if (hasUserCookie && !isUserUnknown) {
     clearUserCookie(res)
   }
 
   if (shouldClearAccessToken) {
     clearAccessTokenCookie(res)
+  }
+
+  // This page may be wrong for them, so nothing should keep a copy of it.
+  if (isUserUnknown) {
+    res.headers.set('Cache-Control', 'private, no-store')
   }
 
   return res

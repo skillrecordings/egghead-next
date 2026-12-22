@@ -24,6 +24,7 @@ export const likesRouter = router({
       if (!token) return {success: false, error: 'Unauthorized'}
 
       const user = await loadUser(token)
+      if (!user) return {success: false, error: 'Unauthorized'}
 
       return addLikeToPostForUser({
         postId: input.postId,
@@ -38,6 +39,7 @@ export const likesRouter = router({
       if (!token) return {success: false, error: 'Unauthorized'}
 
       const user = await loadUser(token)
+      if (!user) return {success: false, error: 'Unauthorized'}
 
       return removeLikeFromPostForUser({
         postId: input.postId,
@@ -53,6 +55,7 @@ export const likesRouter = router({
       if (!token) return false
 
       const user = await loadUser(token)
+      if (!user) return false
 
       return hasUserLikedPost({
         postId: input.postId,
@@ -65,6 +68,7 @@ export const likesRouter = router({
     if (!token) return []
 
     const user = await loadUser(token)
+    if (!user) return []
 
     return getLikedPostIdsForUser({
       userId: user.id,
@@ -78,6 +82,7 @@ export const likesRouter = router({
       if (!token) return {success: false, error: 'Unauthorized'}
 
       const user = await loadUser(token)
+      if (!user) return {success: false, error: 'Unauthorized'}
 
       const isLiked = await hasUserLikedPost({
         postId: input.postId,
