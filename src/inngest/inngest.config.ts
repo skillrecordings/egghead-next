@@ -1,5 +1,4 @@
 import {inngest} from '@/inngest/inngest.server'
-import {muxVideoAssetCreated} from '@/inngest/functions/mux/mux-webhooks-handlers'
 import {indexLessonsForever} from '@/inngest/functions/index-lessons'
 import {sendSlackMessage} from '@/inngest/functions/send-slack-message'
 import {sendFeedbackEmail} from '@/inngest/functions/send-feedback-email'
@@ -26,7 +25,6 @@ const stripeWebhookFunctions = [stripeWebhookCheckoutSessionCompleted]
 export const inngestConfig = {
   client: inngest,
   functions: [
-    muxVideoAssetCreated,
     indexLessonsForever,
     sendSlackMessage,
     sendFeedbackEmail,
