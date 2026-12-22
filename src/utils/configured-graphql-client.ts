@@ -12,7 +12,9 @@ export const getGraphQLClient = (
 ) => {
   const {allowStoredTokenFallback = true} = options
   const graphQLClient = new GraphQLClient(config.graphQLEndpoint, {
-    headers: config.headers,
+    // A copy, because setHeader writes the token into this object. Sharing it
+    // would send one visitor's token with everyone else's requests.
+    headers: {...config.headers},
   })
 
   const authToken =
