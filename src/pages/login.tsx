@@ -7,6 +7,7 @@ import Image from 'next/legacy/image'
 import {IconGithub} from '@/components/pages/lessons/code-link'
 import ExternalTrackedLink from '../components/external-tracked-link'
 import SamlSignInForm from '../components/users/saml-sign-in-form'
+import SignInEmailError from '../components/users/sign-in-email-error'
 import analytics from '@/utils/analytics'
 import {
   getRememberedEmail,
@@ -52,6 +53,7 @@ const LoginForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
 }) => {
   const [isSubmitted, setIsSubmitted] = React.useState(false) // false
   const [isError, setIsError] = React.useState(false)
+  const [error, setError] = React.useState<unknown>()
   const [authMode, setAuthMode] = React.useState(STANDARD_AUTH_MODE)
   const {requestSignInEmail} = useViewer()
 
@@ -135,8 +137,9 @@ const LoginForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
 
                   requestSignInEmail(values.email)
                     .then(() => {})
-                    .catch(() => {
+                    .catch((error: unknown) => {
                       setIsSubmitted(false)
+                      setError(error)
                       setIsError(true)
                     })
                 }}
@@ -281,24 +284,7 @@ const LoginForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
               </div>
             )}
             {isError && (
-              <div className="text-text">
-                <p>
-                  Login Link Not Sent{' '}
-                  <span role="img" aria-label="sweating">
-                    😅
-                  </span>
-                </p>
-                <p className="pt-3">
-                  Are you using an aggressive ad blocker such as Privacy Badger?
-                  Please disable it for this site and reload the page to try
-                  again.
-                </p>
-                <p className="pt-3">
-                  If you <strong>aren't</strong> running aggressive adblocking
-                  please check the console for errors and email
-                  support@egghead.io with any info and we will help you ASAP.
-                </p>
-              </div>
+              <SignInEmailError error={error} className="text-center" />
             )}
           </div>
         )}

@@ -3,6 +3,7 @@ import * as Yup from 'yup'
 import {useViewer} from '@/context/viewer-context'
 import {FormikProps, useFormik} from 'formik'
 import Spinner from '@/components/spinner'
+import SignInEmailError from '@/components/users/sign-in-email-error'
 import {track} from '@/utils/analytics'
 import {useRouter} from 'next/router'
 
@@ -26,6 +27,7 @@ const CreateAccount: React.FC<
 }) => {
   const {requestSignInEmail} = useViewer()
   const router = useRouter()
+  const [error, setError] = React.useState<unknown>()
 
   const formik: FormikProps<FormikValues> = useFormik<FormikValues>({
     initialValues: {
@@ -49,7 +51,8 @@ const CreateAccount: React.FC<
             },
           })
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          setError(error)
           formik.setStatus('error')
         })
     },
@@ -94,16 +97,7 @@ const CreateAccount: React.FC<
         </button>
       </div>
       {formik.status === 'error' && (
-        <p className="text-center pt-4">
-          Uh-oh. Something went wrong. Please try again or email{' '}
-          <a
-            className="dark:text-blue-400 text-blue-500 underline"
-            href="mailto:support@egghead.io"
-          >
-            support@egghead.io
-          </a>{' '}
-          if the issue persists.
-        </p>
+        <SignInEmailError error={error} className="text-center pt-4" />
       )}
     </form>
   )
