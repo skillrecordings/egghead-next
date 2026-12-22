@@ -1,3 +1,5 @@
+import {logEvent} from '@/utils/structured-log'
+
 const CIO_BASE_URL = `https://beta-api.customer.io/v1/api/`
 
 type CIOCustomer = {
@@ -6,12 +8,23 @@ type CIOCustomer = {
   }
 }
 
+// The shape of every contact guid in Rails: `co_`, then 13 or 20 characters.
+// Anything else could steer the request (for example
+// `<email>/attributes?id_type=email`, a lookup by someone else's email).
+const CONTACT_GUID = /^co_[a-z0-9]{13}(?:[a-z0-9]{7})?$/
+
+// Only the error's name: its message can quote the cookie or the URL.
+const logFailure = (event: string, error: any) =>
+  logEvent('error', event, {error_name: error?.name})
+
 async function fetchCustomer(
   cioId: string,
   timeout: number = 400,
 ): Promise<CIOCustomer | null> {
+  if (typeof cioId !== 'string' || !CONTACT_GUID.test(cioId)) return null
+
   return new Promise(async (resolve, reject) => {
-    const cioApiPath = `/customers/${cioId}/attributes`
+    const cioApiPath = `/customers/${encodeURIComponent(cioId)}/attributes`
     const headers = new Headers({
       Authorization: `Bearer ${process.env.CUSTOMER_IO_APPLICATION_API_KEY}`,
     })
@@ -47,9 +60,8 @@ async function fetchCustomer(
         }
       })
       .catch((error) => {
-        console.log('error fetching customer', {error})
+        logFailure('cio.customer_fetch_failed', error)
         if (!timedOut) resolve(null)
-        throw error
       })
       .finally(() => {
         clearTimeout(id)
@@ -86,16 +98,13 @@ export const loadCio = async (
       }
     }
   } catch (error) {
-    console.error('parse cookie stored customer failed', error, customer)
+    logFailure('cio.customer_cookie_unreadable', error)
   }
 
   try {
-    return await fetchCustomer(cioId).catch((error) => {
-      console.error('fetch customer failed', error, cioId)
-      throw error
-    })
+    return await fetchCustomer(cioId)
   } catch (error) {
-    console.error('fetch user failed', error, customer)
+    logFailure('cio.customer_load_failed', error)
   }
 
   return null
