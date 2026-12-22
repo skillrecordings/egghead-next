@@ -41,18 +41,38 @@ export async function getLastChargeForActiveSubscription(
   const userId = authToken ? await getUserIdForToken(authToken) : null
   if (!userId) return null
 
+  let stage: 'db' | 'stripe' = 'db'
   try {
-    return await lastChargeForUser(userId)
-  } catch (error) {
-    // The message can hold Stripe ids or SQL values, so only the name.
+    const subscriptionId = await activeSubscriptionId(userId)
+    if (!subscriptionId) return null
+
+    stage = 'stripe'
+    const subscription = await stripeAdapter.getSubscription(subscriptionId)
+    return {
+      hasSubscription: true,
+      amountPaid:
+        Number(subscription?.latest_invoice?.charge?.amount ?? 0) / 100,
+    }
+  } catch (error: any) {
+    // The message can hold Stripe ids or SQL values. Stripe's `type` and both
+    // libraries' `code` are fixed words, like 42703 or resource_missing.
     logEvent('error', 'subscription.last_charge_failed', {
-      error_name: error instanceof Error ? error.name : 'unknown',
+      stage,
+      error_type: fixedWord(error?.type) ?? fixedWord(error?.name),
+      error_code: fixedWord(error?.code),
     })
     return null
   }
 }
 
-async function lastChargeForUser(userId: number): Promise<LastCharge | null> {
+const fixedWord = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(value)
+    ? value
+    : undefined
+
+async function activeSubscriptionId(
+  userId: number,
+): Promise<string | undefined> {
   const {rows} = await pgQuery(
     `
     select account_subscriptions.stripe_subscription_id as stripe_subscription_id
@@ -65,13 +85,5 @@ async function lastChargeForUser(userId: number): Promise<LastCharge | null> {
     limit 1`,
     [userId],
   )
-  const subscriptionId = rows[0]?.stripe_subscription_id
-  if (!subscriptionId) return null
-
-  const subscription = await stripeAdapter.getSubscription(subscriptionId)
-
-  return {
-    hasSubscription: true,
-    amountPaid: Number(subscription?.latest_invoice?.charge?.amount ?? 0) / 100,
-  }
+  return rows[0]?.stripe_subscription_id
 }

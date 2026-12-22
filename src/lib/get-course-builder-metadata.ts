@@ -79,7 +79,7 @@ const PUBLIC_VIEWABLE_COURSE_BUILDER_LESSON_STATES = [
 ] as const
 
 // Type for the combined Course Builder lesson data
-type CourseBuilderLessonData = {
+export type CourseBuilderLessonData = {
   transcript?: string
   description?: string
   title?: string
