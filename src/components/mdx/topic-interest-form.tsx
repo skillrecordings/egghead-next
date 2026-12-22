@@ -2,7 +2,7 @@ import React, {FunctionComponent} from 'react'
 import * as yup from 'yup'
 import useCio from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
-import {requestSignInEmail} from '@/utils/request-signin-email'
+import {submitInterest} from '@/utils/cio/submit-interest'
 import {Formik} from 'formik'
 import {useRouter} from 'next/router'
 
@@ -182,17 +182,17 @@ const TopicInterestEmailEntryForm: React.FC<
   const onSubmit = async (values: any) => {
     const {email} = values
 
-    let id = subscriber?.id || viewer?.contact_id
+    const id = subscriber?.id || viewer?.contact_id
+    const answer = {[`${topic.toLowerCase()}_interest`]: slug}
 
-    if (!id) {
-      const {contact_id} = await requestSignInEmail(email)
-      id = contact_id
+    if (id) {
+      cioIdentify(id, {
+        email: subscriber?.email || viewer?.email || email,
+        ...answer,
+      })
+    } else {
+      await submitInterest(email, answer)
     }
-
-    cioIdentify(id, {
-      email: subscriber?.email || viewer?.email || email,
-      [`${topic.toLowerCase()}_interest`]: slug,
-    })
   }
 
   return (

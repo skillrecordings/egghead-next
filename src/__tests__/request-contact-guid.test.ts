@@ -39,12 +39,12 @@ afterAll(() => {
 
 const config = () => mockPost.mock.calls[0][2]
 
-test('a browser asks without a token', async () => {
+test('sends no Authorization header without a token', async () => {
   await expect(requestContactGuid('a@example.com')).resolves.toEqual({
     contact_id: 'contact-1',
   })
   expect(mockPost.mock.calls[0][1]).toMatchObject({email: 'a@example.com'})
-  expect(config()).toBeUndefined()
+  expect(config()).toEqual({timeout: 5000})
 })
 
 test.each([undefined, 'visitor-token', 'bot-token'])(
@@ -62,7 +62,9 @@ test.each([undefined, 'visitor-token', 'bot-token'])(
     })
 
     expect(mockPost).toHaveBeenCalledTimes(1)
-    expect(config()).toEqual({headers: {Authorization: 'Bearer bot-token'}})
+    expect(config()).toMatchObject({
+      headers: {Authorization: 'Bearer bot-token'},
+    })
     expect(mockIdentify).toHaveBeenCalledWith('contact-1', expect.anything())
   },
 )
