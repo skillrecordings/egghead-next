@@ -1,5 +1,6 @@
 import {pgQuery} from '@/db'
 import {stripeAdapter} from '@/adapters/stripe-adapter'
+import {logEvent} from '@/utils/structured-log'
 
 export type LastCharge = {
   hasSubscription: boolean
@@ -18,7 +19,7 @@ async function getUserIdForToken(authToken: string): Promise<number | null> {
     if (!response.ok) return null
 
     const id = (await response.json())?.id
-    return Number.isInteger(id) && id > 0 ? id : null
+    return Number.isSafeInteger(id) && id > 0 ? id : null
   } catch {
     return null
   }
@@ -31,7 +32,8 @@ async function getUserIdForToken(authToken: string): Promise<number | null> {
  * take an email or id from the caller: the `eh_user` cookie isn't signed, so
  * anyone can put anyone's details in it.
  *
- * What this returns goes into the page, so it's only what the page shows.
+ * What this returns goes into the page, so it's only what the page shows. The
+ * page works without it, so a failed lookup is logged and answered with null.
  */
 export async function getLastChargeForActiveSubscription(
   authToken?: string,
@@ -39,6 +41,18 @@ export async function getLastChargeForActiveSubscription(
   const userId = authToken ? await getUserIdForToken(authToken) : null
   if (!userId) return null
 
+  try {
+    return await lastChargeForUser(userId)
+  } catch (error) {
+    // The message can hold Stripe ids or SQL values, so only the name.
+    logEvent('error', 'subscription.last_charge_failed', {
+      error_name: error instanceof Error ? error.name : 'unknown',
+    })
+    return null
+  }
+}
+
+async function lastChargeForUser(userId: number): Promise<LastCharge | null> {
   const {rows} = await pgQuery(
     `
     select account_subscriptions.stripe_subscription_id as stripe_subscription_id
@@ -47,6 +61,7 @@ export async function getLastChargeForActiveSubscription(
     where account_users.user_id = $1
     and account_subscriptions.status = 'active'
     and account_subscriptions.stripe_subscription_id not like '%sub_gift_not_in_stripe%'
+    order by account_subscriptions.created_at desc, account_subscriptions.id desc
     limit 1`,
     [userId],
   )

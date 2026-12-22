@@ -5,8 +5,6 @@ import Features from '@/components/workshop/cursor/Features'
 import Instructor from '@/components/workshop/shared/Instructor'
 import SignUpForm from '@/components/workshop/cursor/SignUpForm'
 import type {SignUpFormRef} from '@/components/workshop/cursor/Hero'
-import type {GetServerSideProps} from 'next'
-import {withSSRLogging} from '@/lib/logging'
 import {useRef, useEffect, useState} from 'react'
 import {NextSeo} from 'next-seo'
 import ActiveSale from '@/components/workshop/cursor/active-sale'
@@ -200,9 +198,5 @@ WorkshopPage.getLayout = (Page: any, pageProps: any) => {
     </Layout>
   )
 }
-
-export const getServerSideProps: GetServerSideProps = withSSRLogging(
-  async () => ({props: {}}),
-)
 
 export default WorkshopPage

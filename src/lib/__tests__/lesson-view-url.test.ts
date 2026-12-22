@@ -237,6 +237,18 @@ describe('shared lesson payload', () => {
     },
   )
 
+  test("a Mux playback id goes by the streams' rule", () => {
+    const playbackId = (is_pro_content: boolean) =>
+      toSharedLessonPayload({
+        ...answer,
+        is_pro_content,
+        muxPlaybackId: 'a-playback-id',
+      }).muxPlaybackId
+
+    expect(playbackId(true)).toBeNull()
+    expect(playbackId(false)).toBe('a-playback-id')
+  })
+
   test('the shared page asks Rails whether a lesson is Pro', async () => {
     mockRequest.mockResolvedValue({lesson: {...answer, is_pro_content: false}})
     const lesson = await loadLesson('some-lesson')
@@ -260,13 +272,22 @@ describe('shared lesson payload', () => {
   // you've decided whether it's the same for everyone. If it isn't, strip it.
   test('the shared page carries only fields someone has looked at', async () => {
     mockRequest.mockImplementation(async (query: string) => {
-      const lesson: Record<string, unknown> = {}
-      let depth = 0
-      for (const line of query.split('\n')) {
+      // Build an answer with every field the query asks for, nested ones too.
+      const root: Record<string, any> = {}
+      const open = [root]
+      for (const line of query.split('\n').slice(2)) {
+        const inside = open[open.length - 1]
         const field = /^\s*(\w+)/.exec(line)?.[1]
-        if (depth === 2 && field) lesson[field] = `${field} value`
-        depth += line.split('{').length - line.split('}').length
+        if (line.includes('}')) open.pop()
+        else if (line.includes('...')) open.push(inside)
+        else if (line.includes('{')) {
+          const nested = (inside[field!] ??= {})
+          open.push(nested)
+        } else if (field) inside[field] = `${field} value`
       }
+      const {lesson} = root
+      lesson.tags = [lesson.tags]
+      lesson.collection.lessons = [lesson.collection.lessons]
       return {lesson, lesson_comments: []}
     })
     const shared = toSharedLessonPayload(
@@ -307,6 +328,35 @@ describe('shared lesson payload', () => {
       'transcript_url',
       'updated_at',
     ])
+    const keys = (value: any) => Object.keys(value).sort()
+    const tag = ['http_url', 'image_url', 'label', 'name']
+    expect(keys(shared.collection)).toEqual([
+      'id',
+      'lessons',
+      'path',
+      'slug',
+      'square_cover_480_url',
+      'title',
+      'type',
+    ])
+    expect(keys(shared.collection.lessons[0])).toEqual([
+      'completed',
+      'duration',
+      'path',
+      'slug',
+      'thumb_url',
+      'title',
+      'type',
+    ])
+    expect(shared.collection.lessons[0].completed).toBe(false)
+    expect(keys(shared.instructor)).toEqual([
+      'avatar_64_url',
+      'full_name',
+      'slug',
+      'twitter',
+    ])
+    expect(keys(shared.primary_tag)).toEqual(tag)
+    expect(keys(shared.tags[0])).toEqual(tag)
     expect(shared).toMatchObject({
       completed: false,
       dash_url: null,
