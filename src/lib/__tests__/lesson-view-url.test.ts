@@ -193,8 +193,8 @@ describe('shared lesson payload', () => {
       },
     })
 
-    // getStaticProps and getLessonbySlug both call loadLesson with
-    // useAuth = false; the token must be dropped.
+    // getStaticProps calls loadLesson with useAuth = false; a token must be
+    // dropped.
     await loadLesson(
       'some-lesson',
       TEST_TOKEN,

@@ -63,49 +63,57 @@ export const lessonRouter = router({
       )
       return {slug: input.slug, lesson_view_url}
     }),
+  // Asked as the viewer: Rails gives a paid lesson's streams only to someone
+  // who may watch it. The tRPC route marks signed-in answers private.
   getLessonbySlug: baseProcedure
     .input(z.object({slug: z.string()}))
     .query(async ({input, ctx}) => {
       const {slug} = input
-      try {
-        const lesson = await loadLesson(slug, ctx?.userToken, false, {
-          request_id:
-            ctx?.req?.headers?.get('x-egghead-request-id') ?? undefined,
-          route: '/api/trpc',
-          page: 'lesson',
-          lesson_slug: slug,
-        })
-        logEvent('info', 'lesson.trpc.getLessonbySlug.result', {
-          lesson_slug: slug,
-          has_hls: Boolean((lesson as any)?.hls_url),
-          has_dash: Boolean((lesson as any)?.dash_url),
-          has_token: Boolean(ctx?.userToken),
-        })
-        return lesson
-      } catch (e) {
-        if (isGraphQL403(e) && ctx?.userToken) {
-          logEvent('warn', 'lesson.getLessonbySlug.403_fallback', {
-            slug,
-            user_id: ctx.userId ?? null,
-          })
-          // Retry without auth — lesson data is public
-          const lesson = await loadLesson(slug, undefined, false, {
+      const userToken = ctx?.userToken || undefined
+      let tokenRefused = false
+
+      const load = async (token?: string) => {
+        const lesson = await loadLesson(
+          slug,
+          token,
+          Boolean(token),
+          {
             request_id:
               ctx?.req?.headers?.get('x-egghead-request-id') ?? undefined,
             route: '/api/trpc',
             page: 'lesson',
             lesson_slug: slug,
-          })
-          logEvent('info', 'lesson.trpc.getLessonbySlug.result', {
-            lesson_slug: slug,
-            has_hls: Boolean((lesson as any)?.hls_url),
-            has_dash: Boolean((lesson as any)?.dash_url),
-            has_token: false,
-            retried_without_auth: true,
-          })
-          return lesson
-        }
-        throw e
+          },
+          {
+            onMetadataDegraded: (status) => {
+              tokenRefused =
+                Boolean(token) && (status === 401 || status === 403)
+            },
+          },
+        )
+        logEvent('info', 'lesson.trpc.getLessonbySlug.result', {
+          lesson_slug: slug,
+          has_hls: Boolean((lesson as any)?.hls_url),
+          has_dash: Boolean((lesson as any)?.dash_url),
+          has_token: Boolean(token),
+          ...(userToken && !token && {retried_without_auth: true}),
+        })
+        // The player gets this one from getLessonViewUrl.
+        return {...lesson, lesson_view_url: null} as unknown as typeof lesson
       }
+
+      try {
+        const lesson = await load(userToken)
+        if (!tokenRefused) return lesson
+      } catch (e) {
+        if (!tokenRefused) throw e
+      }
+
+      // Rails refused the token, so it's stale. What's public still is.
+      logEvent('warn', 'lesson.getLessonbySlug.403_fallback', {
+        slug,
+        user_id: ctx?.userId ?? null,
+      })
+      return load()
     }),
 })
