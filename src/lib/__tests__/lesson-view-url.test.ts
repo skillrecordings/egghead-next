@@ -183,6 +183,55 @@ describe('shared lesson payload', () => {
     expect(shared.lesson_view_url).toBeNull()
   })
 
+  const answer = {
+    slug: 'some-lesson',
+    title: 'Some Lesson',
+    free_forever: false,
+    completed: true,
+    hls_url: 'https://media.example/some-lesson.m3u8',
+    dash_url: 'https://media.example/some-lesson.mpd',
+    download_url: 'https://rails.example/some-lesson/signed_download',
+    collection: {
+      slug: 'some-course',
+      lessons: [{slug: 'some-lesson', title: 'Some Lesson', completed: true}],
+    },
+  }
+
+  test("a paid lesson's payload has nobody's streams, download or progress, even if Rails sends them", () => {
+    expect(toSharedLessonPayload(answer)).toEqual({
+      slug: 'some-lesson',
+      title: 'Some Lesson',
+      free_forever: false,
+      completed: false,
+      hls_url: null,
+      dash_url: null,
+      download_url: null,
+      lesson_view_url: null,
+      collection: {
+        slug: 'some-course',
+        lessons: [
+          {slug: 'some-lesson', title: 'Some Lesson', completed: false},
+        ],
+      },
+    })
+  })
+
+  test('a free lesson keeps its streams, and still has no progress', () => {
+    const shared = toSharedLessonPayload({...answer, free_forever: true})
+    expect([shared.hls_url, shared.dash_url]).toEqual([
+      answer.hls_url,
+      answer.dash_url,
+    ])
+    expect(shared.completed).toBe(false)
+  })
+
+  test('our own download route stays, because it checks membership', () => {
+    const download_url = '/api/lessons/some-lesson/download'
+    expect(toSharedLessonPayload({...answer, download_url}).download_url).toBe(
+      download_url,
+    )
+  })
+
   test('the static/shared loadLesson path never sends a viewer token', async () => {
     mockRequest.mockResolvedValue({
       lesson: {
