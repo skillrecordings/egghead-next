@@ -493,7 +493,8 @@ export async function loadLesson(
  *
  * - `lesson_view_url` and `complete_url`: the player fetches them per viewer
  *   with `loadLessonViewUrl`.
- * - a paid lesson's streams: the page asks `getLessonbySlug` for them.
+ * - a paid lesson's streams: the page asks `getLessonbySlug` for them. A
+ *   lesson counts as paid unless we know it isn't.
  * - a download link, unless it's our own route, which checks membership.
  * - progress: the page asks `progress.forLesson`.
  */
@@ -504,7 +505,7 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
   const shared: Record<string, any> = {...rest, lesson_view_url: null}
 
   if ('completed' in shared) shared.completed = false
-  if (shared.free_forever !== true) {
+  if (shared.is_pro_content !== false && shared.free_forever !== true) {
     if (shared.hls_url) shared.hls_url = null
     if (shared.dash_url) shared.dash_url = null
   }
@@ -639,6 +640,7 @@ const loadLessonGraphQLQuery = /* GraphQL */ `
       title
       description
       duration
+      is_pro_content
       free_forever
       path
       transcript
