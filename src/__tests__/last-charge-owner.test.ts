@@ -137,6 +137,7 @@ test('a member sees their own amount, and the page carries nothing else', async 
     expect.stringMatching(/order by .*created_at desc.*\s+limit 1/),
     [ME.id],
   )
+  expect(fetchMock).toHaveBeenCalled()
   for (const [url] of fetchMock.mock.calls) {
     expect(url).toBe('https://rails.example/api/v1/users/current?minimal=true')
   }
@@ -153,17 +154,43 @@ test.each([
 })
 
 test.each([
-  ['the database', () => jest.mocked(pgQuery)],
-  ['Stripe', () => jest.mocked(stripeAdapter.getSubscription)],
+  [
+    'the database',
+    () => jest.mocked(pgQuery),
+    {code: '42703'},
+    {stage: 'db', error_type: 'Error', error_code: '42703'},
+  ],
+  [
+    'Stripe',
+    () => jest.mocked(stripeAdapter.getSubscription),
+    {type: 'StripeInvalidRequestError', code: 'resource_missing'},
+    {
+      stage: 'stripe',
+      error_type: 'StripeInvalidRequestError',
+      error_code: 'resource_missing',
+    },
+  ],
+  [
+    'Stripe, with odd error fields,',
+    () => jest.mocked(stripeAdapter.getSubscription),
+    {type: 'me@example.com', code: {id: 'sub_mine'}},
+    {stage: 'stripe', error_type: 'Error'},
+  ],
 ])(
-  'when %s fails, the page still loads and logs no details',
-  async (_name, dependency) => {
-    dependency().mockRejectedValue(new Error('No such subscription: sub_mine'))
+  'when %s fails, the page still loads and the log says where, not who',
+  async (_name, dependency, fields, expected) => {
+    dependency().mockRejectedValueOnce(
+      Object.assign(new Error('No such subscription: sub_mine'), fields),
+    )
 
     expect(await load(forever, 'my-token')).toEqual({lastCharge: null})
-    const logs = JSON.stringify(logged.mock.calls)
-    expect(logs).toContain('subscription.last_charge_failed')
-    expect(logs).not.toContain('sub_mine')
+    const lines = logged.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes('subscription.last_charge_failed'))
+      .map((line) => JSON.parse(line))
+    expect(lines).toEqual([
+      {event: 'subscription.last_charge_failed', ...expected},
+    ])
   },
 )
 

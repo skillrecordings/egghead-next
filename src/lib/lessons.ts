@@ -498,6 +498,8 @@ export async function loadLesson(
  *   `getLessonbySlug` for its streams. A lesson counts as paid unless we know it
  *   isn't. That's stricter than Rails on purpose: a Pro lesson in a free series
  *   is asked for again too.
+ * - a thumbnail on Mux, unless the lesson is open: its address has the playback
+ *   id in it. We can't tell which lessons in the course list are open.
  * - a download link, unless it's our own route, which checks membership.
  * - progress: the page asks `progress.forLesson`.
  */
@@ -512,6 +514,7 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
     if (shared.hls_url) shared.hls_url = null
     if (shared.dash_url) shared.dash_url = null
     if (shared.muxPlaybackId) shared.muxPlaybackId = null
+    if (isOnMux(shared.thumb_url)) shared.thumb_url = null
   }
   const {download_url} = shared
   const isOurDownload =
@@ -520,14 +523,19 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
   if (Array.isArray(shared.collection?.lessons)) {
     shared.collection = {
       ...shared.collection,
-      lessons: shared.collection.lessons.map((item: Record<string, any>) =>
-        item?.completed ? {...item, completed: false} : item,
-      ),
+      lessons: shared.collection.lessons.map((item: Record<string, any>) => ({
+        ...item,
+        ...(item?.completed && {completed: false}),
+        ...(isOnMux(item?.thumb_url) && {thumb_url: null}),
+      })),
     }
   }
 
   return shared as T
 }
+
+const isOnMux = (url: unknown) =>
+  typeof url === 'string' && /\bmux\.com\b/i.test(url)
 
 const loadLessonViewUrlQuery = /* GraphQL */ `
   query getLessonViewUrl($slug: String!) {

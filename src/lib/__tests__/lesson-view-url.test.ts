@@ -6,6 +6,13 @@ import {
 } from '../lessons'
 import * as structuredLog from '@/utils/structured-log'
 import {ClientError} from 'graphql-request'
+import {parse, type SelectionSetNode} from 'graphql'
+import {
+  getCourseBuilderLesson,
+  getCourseBuilderLessonCourse,
+  type CourseBuilderLessonCourse,
+  type CourseBuilderLessonData,
+} from '@/lib/get-course-builder-metadata'
 
 const mockRequest = jest.fn()
 const mockGetGraphQLClient = jest.fn((..._args: any[]) => ({
@@ -26,6 +33,113 @@ jest.mock('@/lib/upstash-redis', () => ({getRedis: () => null}))
 
 const VIEW_URL = 'https://rails.example/api/v1/lessons/some-lesson/views'
 const TEST_TOKEN = 'test-token-not-real'
+
+const SHARED_KEY_PATHS = [
+  'code_url',
+  'collection',
+  'collection.id',
+  'collection.lessons',
+  'collection.lessons[].completed',
+  'collection.lessons[].duration',
+  'collection.lessons[].path',
+  'collection.lessons[].slug',
+  'collection.lessons[].thumb_url',
+  'collection.lessons[].title',
+  'collection.lessons[].type',
+  'collection.path',
+  'collection.slug',
+  'collection.square_cover_480_url',
+  'collection.title',
+  'collection.type',
+  'comments',
+  'completed',
+  'created_at',
+  'dash_url',
+  'description',
+  'download_url',
+  'duration',
+  'free_forever',
+  'hls_url',
+  'http_url',
+  'icon_url',
+  'id',
+  'instructor',
+  'instructor.avatar_64_url',
+  'instructor.full_name',
+  'instructor.slug',
+  'instructor.twitter',
+  'is_pro_content',
+  'lesson_view_url',
+  'ogImage',
+  'path',
+  'primary_tag',
+  'primary_tag.http_url',
+  'primary_tag.image_url',
+  'primary_tag.label',
+  'primary_tag.name',
+  'published_at',
+  'repo_url',
+  'slug',
+  'staff_notes_url',
+  'state',
+  'subtitles_url',
+  'tags',
+  'tags[].http_url',
+  'tags[].image_url',
+  'tags[].label',
+  'tags[].name',
+  'thumb_url',
+  'title',
+  'transcript',
+  'transcript_url',
+  'updated_at',
+]
+
+/** Every key in a value at any depth, like `collection.lessons[].slug`. */
+const keyPaths = (value: unknown): string[] => {
+  const paths = new Set<string>()
+  const walk = (inside: unknown, path: string) => {
+    if (Array.isArray(inside)) {
+      inside.forEach((item) => walk(item, `${path}[]`))
+    } else if (inside && typeof inside === 'object') {
+      for (const [key, nested] of Object.entries(inside)) {
+        const nestedPath = path ? `${path}.${key}` : key
+        paths.add(nestedPath)
+        walk(nested, nestedPath)
+      }
+    }
+  }
+  walk(value, '')
+  return [...paths].sort()
+}
+
+/** An answer with every field a query asks for. */
+const answerEveryField = (query: string) => {
+  const root: Record<string, any> = {}
+  const fill = (selections: SelectionSetNode, inside: Record<string, any>) => {
+    for (const selection of selections.selections) {
+      if (selection.kind === 'InlineFragment') {
+        fill(selection.selectionSet, inside)
+      } else if (selection.kind === 'Field') {
+        const key = selection.alias?.value ?? selection.name.value
+        if (selection.selectionSet) {
+          fill(selection.selectionSet, (inside[key] ??= {}))
+        } else {
+          inside[key] = `${key} value`
+        }
+      } else {
+        throw new Error('Teach this helper about named fragments first.')
+      }
+    }
+  }
+  for (const definition of parse(query).definitions) {
+    if (definition.kind !== 'OperationDefinition') {
+      throw new Error('Teach this helper about named fragments first.')
+    }
+    fill(definition.selectionSet, root)
+  }
+  return root
+}
 
 let logSpy: jest.SpyInstance
 
@@ -237,16 +351,47 @@ describe('shared lesson payload', () => {
     },
   )
 
-  test("a Mux playback id goes by the streams' rule", () => {
-    const playbackId = (is_pro_content: boolean) =>
-      toSharedLessonPayload({
-        ...answer,
-        is_pro_content,
-        muxPlaybackId: 'a-playback-id',
-      }).muxPlaybackId
+  const onMux = {
+    ...answer,
+    muxPlaybackId: 'a-playback-id',
+    thumb_url: 'https://image.mux.com/a-playback-id/thumbnail.png',
+  }
 
-    expect(playbackId(true)).toBeNull()
-    expect(playbackId(false)).toBe('a-playback-id')
+  test.each([
+    {is_pro_content: false, free_forever: false},
+    {is_pro_content: true, free_forever: true},
+  ])('an open lesson keeps its playback id: %p', (open) => {
+    expect(toSharedLessonPayload({...onMux, ...open})).toMatchObject({
+      hls_url: answer.hls_url,
+      dash_url: answer.dash_url,
+      muxPlaybackId: onMux.muxPlaybackId,
+      thumb_url: onMux.thumb_url,
+    })
+  })
+
+  test("a paid lesson's playback id is nowhere in the page", () => {
+    const shared = toSharedLessonPayload({...onMux, is_pro_content: true})
+    expect(JSON.stringify(shared)).not.toContain('a-playback-id')
+  })
+
+  test("nor is another lesson's, in the course list", () => {
+    const [first] = answer.collection.lessons
+    const thumb_url = 'https://res.cloudinary.example/some-lesson.png'
+    const shared = toSharedLessonPayload({
+      ...answer,
+      is_pro_content: false,
+      collection: {
+        ...answer.collection,
+        lessons: [
+          {...first, thumb_url: onMux.thumb_url},
+          {...first, thumb_url},
+        ],
+      },
+    })
+    expect(shared.collection.lessons.map((item) => item.thumb_url)).toEqual([
+      null,
+      thumb_url,
+    ])
   })
 
   test('the shared page asks Rails whether a lesson is Pro', async () => {
@@ -268,102 +413,72 @@ describe('shared lesson payload', () => {
     expect(streams(true)).toEqual([null, null])
   })
 
-  // Every visitor gets these. If you add a field to the query, this fails until
-  // you've decided whether it's the same for everyone. If it isn't, strip it.
+  // Every visitor gets these. If you add a field to the query or to what Course
+  // Builder sends, this fails until you've decided whether it's the same for
+  // everyone. If it isn't, strip it.
   test('the shared page carries only fields someone has looked at', async () => {
     mockRequest.mockImplementation(async (query: string) => {
-      // Build an answer with every field the query asks for, nested ones too.
-      const root: Record<string, any> = {}
-      const open = [root]
-      for (const line of query.split('\n').slice(2)) {
-        const inside = open[open.length - 1]
-        const field = /^\s*(\w+)/.exec(line)?.[1]
-        if (line.includes('}')) open.pop()
-        else if (line.includes('...')) open.push(inside)
-        else if (line.includes('{')) {
-          const nested = (inside[field!] ??= {})
-          open.push(nested)
-        } else if (field) inside[field] = `${field} value`
-      }
-      const {lesson} = root
+      const {lesson} = answerEveryField(query)
       lesson.tags = [lesson.tags]
       lesson.collection.lessons = [lesson.collection.lessons]
-      return {lesson, lesson_comments: []}
+      return {lesson}
     })
-    const shared = toSharedLessonPayload(
+    const railsOnly = toSharedLessonPayload(
       (await loadLesson('some-lesson')) as any,
     )
 
-    expect(Object.keys(shared).sort()).toEqual([
-      'code_url',
-      'collection',
-      'comments',
-      'completed',
-      'created_at',
-      'dash_url',
-      'description',
-      'download_url',
-      'duration',
-      'free_forever',
-      'hls_url',
-      'http_url',
-      'icon_url',
-      'id',
-      'instructor',
-      'is_pro_content',
-      'lesson_view_url',
-      'ogImage',
-      'path',
-      'primary_tag',
-      'published_at',
-      'repo_url',
-      'slug',
-      'staff_notes_url',
-      'state',
-      'subtitles_url',
-      'tags',
-      'thumb_url',
-      'title',
-      'transcript',
-      'transcript_url',
-      'updated_at',
-    ])
-    const keys = (value: any) => Object.keys(value).sort()
-    const tag = ['http_url', 'image_url', 'label', 'name']
-    expect(keys(shared.collection)).toEqual([
-      'id',
-      'lessons',
-      'path',
-      'slug',
-      'square_cover_480_url',
-      'title',
-      'type',
-    ])
-    expect(keys(shared.collection.lessons[0])).toEqual([
-      'completed',
-      'duration',
-      'path',
-      'slug',
-      'thumb_url',
-      'title',
-      'type',
-    ])
-    expect(shared.collection.lessons[0].completed).toBe(false)
-    expect(keys(shared.instructor)).toEqual([
-      'avatar_64_url',
-      'full_name',
-      'slug',
-      'twitter',
-    ])
-    expect(keys(shared.primary_tag)).toEqual(tag)
-    expect(keys(shared.tags[0])).toEqual(tag)
-    expect(shared).toMatchObject({
+    expect(keyPaths(railsOnly)).toEqual(SHARED_KEY_PATHS)
+    expect(railsOnly).toMatchObject({
       completed: false,
+      collection: {lessons: [{completed: false}]},
       dash_url: null,
       download_url: null,
       hls_url: null,
       lesson_view_url: null,
     })
+
+    jest.mocked(getCourseBuilderLesson).mockResolvedValueOnce({
+      title: 'title',
+      description: 'description',
+      transcript: 'transcript',
+      repo_url: 'repo_url',
+      muxAssetId: 'an-asset-id',
+      muxPlaybackId: 'a-playback-id',
+      download_url: '/api/lessons/some-lesson/download',
+      free_forever: true,
+    } satisfies Required<CourseBuilderLessonData>)
+    jest.mocked(getCourseBuilderLessonCourse).mockResolvedValueOnce({
+      id: 'id',
+      type: 'playlist',
+      title: 'title',
+      slug: 'some-course',
+      path: 'path',
+      square_cover_480_url: 'square_cover_480_url',
+      lessons: [
+        {
+          slug: 'some-lesson',
+          type: 'lesson',
+          path: 'path',
+          title: 'title',
+          duration: 1,
+          thumb_url: 'thumb_url',
+        },
+      ],
+    } satisfies Required<CourseBuilderLessonCourse>)
+    const withCourseBuilder = toSharedLessonPayload(
+      (await loadLesson('some-lesson')) as any,
+    )
+
+    expect(withCourseBuilder.collection.slug).toBe('some-course')
+    // Course Builder doesn't track progress.
+    expect(keyPaths(withCourseBuilder)).toEqual(
+      SHARED_KEY_PATHS.filter(
+        (path) => path !== 'collection.lessons[].completed',
+      ),
+    )
+    expect(JSON.stringify(withCourseBuilder)).not.toMatch(
+      /a-playback-id|an-asset-id/,
+    )
   })
 
   test("a download link that isn't text is dropped, not thrown on", () => {
