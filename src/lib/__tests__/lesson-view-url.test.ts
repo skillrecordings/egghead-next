@@ -216,13 +216,33 @@ describe('shared lesson payload', () => {
     })
   })
 
-  test('a free lesson keeps its streams, and still has no progress', () => {
-    const shared = toSharedLessonPayload({...answer, free_forever: true})
+  test.each([
+    {free_forever: true},
+    {free_forever: false, is_pro_content: false},
+  ])('an open lesson keeps its streams, without progress: %p', (open) => {
+    const shared = toSharedLessonPayload({...answer, ...open})
     expect([shared.hls_url, shared.dash_url]).toEqual([
       answer.hls_url,
       answer.dash_url,
     ])
     expect(shared.completed).toBe(false)
+  })
+
+  test.each([{is_pro_content: true}, {is_pro_content: null}, {}])(
+    "a lesson we don't know is open loses its streams: %p",
+    (flags) => {
+      const {free_forever: _free, ...unmarked} = answer
+      const shared: any = toSharedLessonPayload({...unmarked, ...flags})
+      expect([shared.hls_url, shared.dash_url]).toEqual([null, null])
+    },
+  )
+
+  test('the shared page asks Rails whether a lesson is Pro', async () => {
+    mockRequest.mockResolvedValue({lesson: {...answer, is_pro_content: false}})
+    const lesson = await loadLesson('some-lesson')
+
+    expect(mockRequest.mock.calls[0][0]).toMatch(/\bis_pro_content\b/)
+    expect(toSharedLessonPayload(lesson as any).hls_url).toBe(answer.hls_url)
   })
 
   test('our own download route stays, because it checks membership', () => {
