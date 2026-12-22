@@ -75,6 +75,30 @@ test.each(forms)('%s: says so when it did not work', async (...form) => {
   expect(mockTrack).not.toHaveBeenCalled()
 })
 
+test('lifetime sale: waits for the save before saying thanks', async () => {
+  let saved = () => {}
+  mockSubmit.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      saved = resolve
+    }),
+  )
+  const {container} = render(<UpcomingSale />)
+  const thanks = () =>
+    screen.getByText(/been added to the list/).parentElement!.className
+  fillIn()
+
+  expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(true)
+  expect(thanks()).toContain('opacity-0')
+  fireEvent.click(screen.getByRole('button'))
+  expect(mockSubmit).toHaveBeenCalledTimes(1)
+
+  saved()
+  await waitFor(() => expect(thanks()).toContain('opacity-100'))
+  expect(container.querySelector('form')!.parentElement!.className).toContain(
+    'hidden',
+  )
+})
+
 test('lifetime sale: says so when it did not work, and can be tried again', async () => {
   mockSubmit.mockRejectedValueOnce(new Error('429'))
   render(<UpcomingSale />)

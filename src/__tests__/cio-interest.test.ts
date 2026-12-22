@@ -163,6 +163,8 @@ test("leaves an email that's already set alone", async () => {
     () => Promise.reject({response: {status: 500}}),
     () => Promise.resolve({data: {}}),
     () => Promise.resolve({data: null}),
+    () => Promise.resolve({data: {customer: {}}}),
+    () => Promise.resolve({data: {customer: {attributes: null}}}),
     () => Promise.resolve({data: {customer: {attributes: {email: 7}}}}),
   ]) {
     mockPut.mockClear()

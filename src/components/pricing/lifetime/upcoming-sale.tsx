@@ -16,23 +16,29 @@ const UpcomingSale = () => {
   const [email, setEmail] = React.useState<string>('')
   const [signedUp, setSignedUp] = React.useState<boolean>(false)
   const [failed, setFailed] = React.useState<boolean>(false)
+  const [pending, setPending] = React.useState<boolean>(false)
 
   async function handleClick(submittedEmail?: string) {
-    setSignedUp(true)
-    setFailed(false)
-
     // there will only be a submittedEmail if there is no viewer.
     // subscriber can still exist because it looks at cookies in the browser but would be confusing for the user if a different email was used than the one they submitted
     if (submittedEmail) {
+      setPending(true)
+      setFailed(false)
       try {
         await submitInterest(submittedEmail, {
           [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
         })
+        setSignedUp(true)
       } catch {
-        setSignedUp(false)
         setFailed(true)
+      } finally {
+        setPending(false)
       }
-    } else if (subscriber) {
+      return
+    }
+
+    setSignedUp(true)
+    if (subscriber) {
       cioIdentify(subscriber.id, {
         [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
       })
@@ -87,7 +93,7 @@ const UpcomingSale = () => {
                 />
                 <button
                   className="w-full px-5 py-2 h-[60px] flex justify-center items-center mt-8 font-semibold text-center text-white transition-all duration-300 ease-in-out bg-blue-600 rounded-md hover:bg-blue-700 hover:scale-105 cursor-pointer disabled:opacity-60 disabled:hover:bg-blue-600 disabled:hover:scale-100 disabled:hover:cursor-not-allowed"
-                  disabled={!emailIsValid(email)}
+                  disabled={pending || !emailIsValid(email)}
                   onClick={(event) => {
                     event.preventDefault()
                     handleClick(email)
