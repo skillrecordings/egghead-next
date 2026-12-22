@@ -19,6 +19,9 @@ jest.mock('axios', () => {
   return {__esModule: true, default: axios, ...axios}
 })
 jest.mock('@vercel/kv', () => ({kv: {}}))
+jest.mock('@vercel/functions', () => ({
+  ipAddress: (req: Request) => req.headers.get('x-real-ip') ?? undefined,
+}))
 jest.mock('@upstash/ratelimit', () => ({
   Ratelimit: Object.assign(
     class {
@@ -53,7 +56,11 @@ async function submit(body: unknown, headers: Record<string, string> = {}) {
     new NextRequest('https://egghead.io/api/cio/interest', {
       method: 'POST',
       body: typeof body === 'string' ? body : JSON.stringify(body),
-      headers,
+      headers: {
+        'content-type': 'application/json',
+        'sec-fetch-site': 'same-origin',
+        ...headers,
+      },
     }),
   )
   return {
@@ -115,6 +122,9 @@ test.each([
   {unsubscribed: false},
   {unsubscribed_from_react: true},
   {unsubscribed_interest: true},
+  {unsubscribed_interest: 'x'},
+  {unsubscribed_from_react_interest: 'x'},
+  {unsubscribed: 'x'},
   {career_chat: 'yes', unsubscribed: true},
   {email: 'other@example.com'},
   {id: 'other'},
@@ -147,18 +157,59 @@ test("leaves an email that's already set alone", async () => {
   await submit(body)
   expect(written()).toEqual({career_chat: 'yes'})
 
-  mockPut.mockClear()
-  mockCioGet.mockRejectedValueOnce(new Error('timeout'))
-  await submit(body)
-  expect(written()).toEqual({career_chat: 'yes'})
+  // Failed, or not the shape we expect: we don't know, so leave it alone.
+  for (const lookup of [
+    () => Promise.reject(new Error('timeout')),
+    () => Promise.reject({response: {status: 500}}),
+    () => Promise.resolve({data: {}}),
+    () => Promise.resolve({data: null}),
+    () => Promise.resolve({data: {customer: {attributes: {email: 7}}}}),
+  ]) {
+    mockPut.mockClear()
+    mockCioGet.mockImplementationOnce(lookup)
+    await submit(body)
+    expect(written()).toEqual({career_chat: 'yes'})
+  }
 })
 
-test('limits each IP, and still takes signups when the limiter is down', async () => {
+test('fills in the email of someone Customer.io knows but has no email for', async () => {
+  mockCioGet.mockResolvedValueOnce({data: {customer: {attributes: {}}}})
+  await submit({email: EMAIL, attributes: {career_chat: 'yes'}})
+  expect(written()).toEqual({career_chat: 'yes', email: EMAIL})
+})
+
+test.each([
+  [{'sec-fetch-site': 'cross-site'}, 403],
+  [{'sec-fetch-site': 'same-site'}, 403],
+  [{'sec-fetch-site': 'none'}, 403],
+  [{'sec-fetch-site': '', origin: 'https://evil.example'}, 403],
+  [{'sec-fetch-site': ''}, 403],
+  [{'sec-fetch-site': '', origin: 'https://egghead.io'}, 200],
+  [{'content-type': 'text/plain'}, 415],
+  [{'content-type': 'application/json; charset=utf-8'}, 200],
+])('answers a request with %j with %i', async (headers, status) => {
+  const res = await submit(
+    {email: EMAIL, attributes: {career_chat: 'yes'}},
+    headers as Record<string, string>,
+  )
+  expect(res.status).toBe(status)
+  expect(mockPost).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
+})
+
+test('limits each IP and everyone together, and still takes signups when the limiter is down', async () => {
   const body = {email: EMAIL, attributes: {career_chat: 'yes'}}
 
   mockLimit.mockResolvedValueOnce({success: false})
-  expect((await submit(body, {'x-real-ip': '192.0.2.1'})).status).toBe(429)
-  expect(mockLimit).toHaveBeenCalledWith('192.0.2.1')
+  const headers = {'x-real-ip': '192.0.2.1', 'x-forwarded-for': '203.0.113.9'}
+  expect((await submit(body, headers)).status).toBe(429)
+  expect(mockLimit.mock.calls).toEqual([['192.0.2.1']])
+  expect(mockPost).not.toHaveBeenCalled()
+
+  mockLimit
+    .mockResolvedValueOnce({success: true})
+    .mockResolvedValueOnce({success: false})
+  expect((await submit(body, headers)).status).toBe(429)
+  expect(mockLimit).toHaveBeenLastCalledWith('all')
   expect(mockPost).not.toHaveBeenCalled()
 
   mockLimit.mockRejectedValueOnce(new Error('down'))

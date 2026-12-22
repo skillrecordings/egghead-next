@@ -19,9 +19,9 @@ export async function existingCioEmail(
         },
       },
     )
-    const email =
-      data?.customer?.attributes?.email ?? data?.customer?.email ?? ''
-    return typeof email === 'string' ? email : ''
+    if (!data?.customer) return undefined
+    const email = data.customer.attributes?.email ?? data.customer.email ?? ''
+    return typeof email === 'string' ? email : undefined
   } catch (error: any) {
     // A brand-new contact has no Customer.io record yet.
     if (error?.response?.status === 404) return ''
