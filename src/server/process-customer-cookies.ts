@@ -112,7 +112,10 @@ export function setCookiesForResponse(
       clearCustomerCookie(res)
       console.error('error setting user cookie', e)
     }
-  } else if (hasCioIdCookie || hasCioObjectCookie) {
+  } else if (user && (hasCioIdCookie || hasCioObjectCookie)) {
+    // Only tidy a signed-in person's stale customer cookies. A logged-out
+    // visitor's `cio_id` is set by the browser for client-side identify, so
+    // leave it alone.
     clearCustomerCookie(res)
   }
 
