@@ -11,8 +11,7 @@ export type SlackMessage = {
 const Attachments: z.ZodType<MessageAttachment> = z.any()
 
 export const SlackMessage = z.object({
-  instructorId: z.string().optional(),
-  messageType: z.enum(['instructor-comms', 'feedback', 'error']),
+  messageType: z.enum(['feedback', 'error']),
   message: z.string(),
   attachments: z.array(Attachments),
 })
