@@ -488,6 +488,15 @@ export async function loadLesson(
 }
 
 /**
+ * True only when we know anyone may watch a lesson. A lesson we can't tell about
+ * counts as paid.
+ */
+export const isOpenLesson = (lesson: {
+  is_pro_content?: unknown
+  free_forever?: unknown
+}) => lesson.is_pro_content === false || lesson.free_forever === true
+
+/**
  * Strip what belongs to one viewer from a lesson before it goes into a shared
  * ISR/CDN payload. The page is built without a viewer, so Rails shouldn't send
  * any of it. This makes sure one wrong answer can't be stored for everyone.
@@ -510,7 +519,7 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
   const shared: Record<string, any> = {...rest, lesson_view_url: null}
 
   if ('completed' in shared) shared.completed = false
-  if (shared.is_pro_content !== false && shared.free_forever !== true) {
+  if (!isOpenLesson(shared)) {
     if (shared.hls_url) shared.hls_url = null
     if (shared.dash_url) shared.dash_url = null
     if (shared.muxPlaybackId) shared.muxPlaybackId = null
