@@ -240,6 +240,15 @@ describe('when Rails answers', () => {
     )
   })
 
+  test('the saved user lasts two days', async () => {
+    railsAnswers(JSON.stringify(member), 200)
+    const response = await visit()
+
+    expect(response.headers.get('set-cookie')).toMatch(
+      /eh_user=[^;]+;.*Max-Age=172800(;|$)/i,
+    )
+  })
+
   test('an error saved as the user by the old code gets replaced', async () => {
     railsAnswers(JSON.stringify(member), 200)
     const response = await visit('{"error":"invalid_token"}')

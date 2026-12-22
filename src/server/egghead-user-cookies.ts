@@ -1,5 +1,9 @@
 import {NextResponse} from 'next/server'
-import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '../config'
+import {
+  ACCESS_TOKEN_KEY,
+  EGGHEAD_USER_COOKIE_DAYS,
+  EGGHEAD_USER_COOKIE_KEY,
+} from '../config'
 
 const authCookieOptions = {
   domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
@@ -23,7 +27,7 @@ function expireCookie(
 export function setUserCookie(res: NextResponse, user: any) {
   if (user) {
     res.cookies.set(EGGHEAD_USER_COOKIE_KEY, JSON.stringify(user), {
-      maxAge: 1000 * 60 * 60 * 24 * 2, // 2 days in milliseconds
+      maxAge: EGGHEAD_USER_COOKIE_DAYS * 24 * 60 * 60, // in seconds
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
