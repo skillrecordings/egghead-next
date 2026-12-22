@@ -305,6 +305,9 @@ Forever.getLayout = (Page: any, pageProps: any) => {
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
   async (ctx) => {
+    // This page can show what someone paid, so nothing may keep a copy.
+    ctx.res.setHeader('Cache-Control', 'private, no-store')
+
     const authToken = ctx.req.cookies['eh_token_2020_11_22']
     if (!authToken) return {props: {}}
 
