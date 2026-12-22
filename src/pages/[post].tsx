@@ -67,21 +67,24 @@ export const getStaticProps: GetServerSideProps = async function ({params}) {
 
   const {post, videoResource, tags, course, primaryTagName} = result
 
-  // Fetch legacy lesson data with error handling
+  // Fetch legacy lesson data with error handling. Most posts have no legacy lesson.
+  const {eggheadLessonId} = post.fields
   let lesson = null
-  try {
-    const lessonRes = await fetch(
-      `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/lessons/${post.fields.eggheadLessonId}`,
-    )
-    if (lessonRes.ok) {
-      lesson = await lessonRes.json()
-    } else {
-      console.warn(
-        `Failed to fetch lesson ${post.fields.eggheadLessonId}: ${lessonRes.status}`,
+  if (eggheadLessonId) {
+    try {
+      const lessonRes = await fetch(
+        `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/lessons/${eggheadLessonId}`,
       )
+      if (lessonRes.ok) {
+        lesson = await lessonRes.json()
+      } else {
+        console.warn(
+          `Failed to fetch lesson ${eggheadLessonId}: ${lessonRes.status}`,
+        )
+      }
+    } catch (error) {
+      console.warn(`Error fetching lesson ${eggheadLessonId}:`, error)
     }
-  } catch (error) {
-    console.warn(`Error fetching lesson ${post.fields.eggheadLessonId}:`, error)
   }
 
   // Serialize MDX content.
