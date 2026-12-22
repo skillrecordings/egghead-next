@@ -27,9 +27,9 @@ export const customerIORouter = router({
         })
       }
 
-      const token = ctx?.userToken || process.env.EGGHEAD_SUPPORT_BOT_TOKEN
-      if (!token) {
-        throw new Error('Authentication required')
+      // The Inngest function needs it to look up the contact.
+      if (!process.env.EGGHEAD_SUPPORT_BOT_TOKEN) {
+        throw new Error('Signups are not configured')
       }
 
       await inngest.send({
@@ -37,7 +37,6 @@ export const customerIORouter = router({
         data: {
           email,
           selectedInterests: filteredSelectedInterests as {[k: string]: number},
-          userToken: token,
         },
       })
 

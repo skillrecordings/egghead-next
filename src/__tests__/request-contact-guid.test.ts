@@ -47,6 +47,7 @@ test('sends no Authorization header without a token', async () => {
   expect(config()).toEqual({timeout: 5000})
 })
 
+// Events sent before this stopped carrying a token can still be waiting to run.
 test.each([undefined, 'visitor-token', 'bot-token'])(
   'the Inngest function asks as our bot when the event carries %s',
   async (userToken) => {
