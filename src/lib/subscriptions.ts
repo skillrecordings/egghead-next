@@ -17,8 +17,8 @@ async function getUserIdForToken(authToken: string): Promise<number | null> {
     )
     if (!response.ok) return null
 
-    const user = await response.json()
-    return typeof user?.id === 'number' ? user.id : null
+    const id = (await response.json())?.id
+    return Number.isInteger(id) && id > 0 ? id : null
   } catch {
     return null
   }

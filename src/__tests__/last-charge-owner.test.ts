@@ -133,13 +133,19 @@ test('a member sees their own amount, and the page carries nothing else', async 
   expect(pgQuery).toHaveBeenLastCalledWith(expect.any(String), [ME.id])
 })
 
-test.each([
+test.each<[string, () => Promise<Response>]>([
   ['Rails is down', async () => new Response('<h1>Sorry</h1>', {status: 502})],
   [
     'Rails breaks with JSON that has an id',
     async () => new Response('{"id":7}', {status: 500}),
   ],
   ['Rails answers with nobody', async () => new Response('{}', {status: 200})],
+  ...['0', '-7', '7.5', '"7"', 'true', '[7]', 'null'].map(
+    (id): [string, () => Promise<Response>] => [
+      `Rails answers with the id ${id}`,
+      async () => new Response(`{"id":${id}}`, {status: 200}),
+    ],
+  ),
   [
     'the network fails',
     async () => {
