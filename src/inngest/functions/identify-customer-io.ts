@@ -24,7 +24,8 @@ export const identifyCustomerIo = inngest.createFunction(
     if (!token) return null
 
     const {contact_id} = await step.run('get_contact_id', async () => {
-      return requestContactGuid(email)
+      // Always the bot's token: `userToken` can be the visitor's own.
+      return requestContactGuid(email, process.env.EGGHEAD_SUPPORT_BOT_TOKEN)
     })
 
     const customer = await step.run('get_customer_attributes', async () => {
