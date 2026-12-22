@@ -235,7 +235,7 @@ export async function loadLessonMetadataFromGraphQL(
 type LoadLessonOptions = {
   includeComments?: boolean
   allowRuntimeCaches?: boolean
-  onMetadataDegraded?: () => void
+  onMetadataDegraded?: (graphqlStatus: number | null) => void
 }
 
 export async function loadLesson(
@@ -302,7 +302,9 @@ export async function loadLesson(
     ),
   ])
 
-  if (metadataFailure) options.onMetadataDegraded?.()
+  if (metadataFailure) {
+    options.onMetadataDegraded?.(metadataFailure.graphql_status)
+  }
 
   if (metadataFailure || commentsFailure) {
     logEvent(

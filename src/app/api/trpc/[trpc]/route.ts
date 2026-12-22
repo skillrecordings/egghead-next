@@ -28,6 +28,9 @@ const handler = (req: NextRequest) =>
         userToken: req?.cookies?.get(ACCESS_TOKEN_KEY)?.value,
       }
     },
+    // A signed-in answer can hold what only that person may see.
+    responseMeta: ({ctx}) =>
+      ctx?.userToken ? {headers: {'cache-control': 'private, no-store'}} : {},
     onError({error}) {
       if (error.code === 'INTERNAL_SERVER_ERROR') {
         console.error('Caught TRPC error:', error)
