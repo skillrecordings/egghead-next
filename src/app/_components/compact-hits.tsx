@@ -25,9 +25,7 @@ const CompactHits = () => {
           const title = hit.title || hit.name
           const type = hit.type || 'content'
           const slug = hit.slug || hit._id
-          const thumbnail = hit.mux_playback_id
-            ? `https://image.mux.com/${hit.mux_playback_id}/thumbnail.webp?width=120&height=120&fit_mode=smartcrop`
-            : hit.image || hit.thumbnail?.url
+          const thumbnail = hit.image || hit.thumbnail?.url
           const instructor = hit.instructor?.full_name || hit.instructor?.name
           const courseName = hit.collection?.name || hit.course?.name
           const icon = hit.icon_url || hit.collection?.icon_url
