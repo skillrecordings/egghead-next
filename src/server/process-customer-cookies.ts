@@ -56,10 +56,10 @@ export async function getCookiesForRequest(req: NextRequest) {
     ))
   const shouldClearAccessToken = hadAccessToken && !user
 
-  const customerId = user?.contact_id
-    ? user.contact_id
-    : req.cookies.get(CIO_IDENTIFIER_KEY)?.value ||
-      req.nextUrl.searchParams.get(CIO_IDENTIFIER_KEY)
+  // Look Customer.io up only for the person Rails vouched for, by their own
+  // contact id. A `cio_id` from the cookie or the query is visitor-controlled,
+  // so trusting it let anyone read another member's profile by email.
+  const customerId = user?.contact_id ?? null
 
   const customer = customerId
     ? await loadCio(customerId, req.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value)

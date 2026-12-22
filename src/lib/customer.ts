@@ -6,12 +6,20 @@ type CIOCustomer = {
   }
 }
 
+// A Customer.io identifier is a GUID or a short id. Anything with a slash, a
+// dot, an `@` or a `?` isn't one, and would let the value steer the request
+// (for example `<email>/attributes?id_type=email`, a lookup by someone else's
+// email). Reject those, and encode what's left.
+const SAFE_CIO_ID = /^[\w-]+$/
+
 async function fetchCustomer(
   cioId: string,
   timeout: number = 400,
 ): Promise<CIOCustomer | null> {
+  if (!SAFE_CIO_ID.test(cioId)) return null
+
   return new Promise(async (resolve, reject) => {
-    const cioApiPath = `/customers/${cioId}/attributes`
+    const cioApiPath = `/customers/${encodeURIComponent(cioId)}/attributes`
     const headers = new Headers({
       Authorization: `Bearer ${process.env.CUSTOMER_IO_APPLICATION_API_KEY}`,
     })

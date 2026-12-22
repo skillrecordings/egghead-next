@@ -42,9 +42,15 @@ export function setCustomerCookie(res: NextResponse, customer: any) {
 
   if (customer) {
     const {id, attributes} = customer
+    // Keep only what the site reads. The profile also holds the person's email
+    // and rough location, and nothing on the page needs those in a cookie.
+    const memberFlags = {
+      pro: attributes?.pro,
+      instructor: attributes?.instructor,
+    }
     res.cookies.set(
       CIO_CUSTOMER_OBJECT_KEY,
-      JSON.stringify({id, attributes}),
+      JSON.stringify({id, attributes: memberFlags}),
       buildCookieOptions(TWO_DAY_COOKIE_MAX_AGE_SECONDS),
     )
   }
