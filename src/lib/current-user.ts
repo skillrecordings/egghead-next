@@ -1,67 +1,95 @@
+import {logEvent} from '@/utils/structured-log'
+
 /**
- * Loads a user from the database.
- * @param token
- * @param timeout The amount of time to wait for the user to load. Needs to be
- *                short because this is used in the middleware which has a 1.5s
- *                total execution time.
+ * What Rails told us about a login token.
+ * - `user`: it's good, and here's who it belongs to.
+ * - `rejected`: Rails refused it. This is the only answer that means signed out.
+ * - `unknown`: we couldn't tell. Rails was slow, down, or limiting us, so the
+ *   token may well be fine. Never delete a login over this.
  */
-async function fetchEggheadUser(token: string, timeout: number = 600) {
-  return new Promise(async (resolve, reject) => {
-    const headers = new Headers({
-      Authorization: `Bearer ${token}`,
-    })
+export type UserLookup =
+  | {status: 'user'; user: any}
+  | {status: 'rejected'}
+  | {status: 'unknown'}
 
-    let timedOut = false
-
-    const id = setTimeout(() => {
-      timedOut = true
-      resolve(false)
-    }, timeout)
-
-    const url = `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/users/current?minimal=true`
-
-    await fetch(url, {
-      headers,
-    })
-      .then((response) => {
-        try {
-          return response.json().then((user) => {
-            if (!timedOut) resolve(user)
-          })
-        } catch (error) {
-          if (!timedOut) resolve(false)
-        }
-      })
-      .catch((error) => {
-        console.log('error fetching user', {error})
-        if (!timedOut) resolve(false)
-        throw error
-      })
-      .finally(() => {
-        clearTimeout(id)
-      })
+const unknown = (reason: string, httpStatus?: number): UserLookup => {
+  logEvent('warn', 'auth.current_user_unknown', {
+    reason,
+    ...(httpStatus ? {http_status: httpStatus} : {}),
   })
+  return {status: 'unknown'}
 }
 
-export const loadUser = async (token: string, user?: any) => {
-  try {
-    if (user) {
-      user = JSON.parse(user)
-      if (user !== 'undefined') {
-        return user
-      }
-    }
-  } catch (error) {
-    console.error('parse cookie stored user failed', error, user)
-  }
+/**
+ * Asks Rails who a token belongs to.
+ * @param timeout The amount of time to wait, body included. Needs to be short
+ *                because this is used in the middleware which has a 1.5s total
+ *                execution time.
+ */
+async function fetchEggheadUser(
+  token: string,
+  timeout: number = 600,
+): Promise<UserLookup> {
+  const controller = new AbortController()
+  const id = setTimeout(() => controller.abort(), timeout)
 
   try {
-    const user: any = await fetchEggheadUser(token).catch((error) => {
-      console.error('fetch user failed', error)
-      throw error
-    })
-    return user
-  } catch (error) {
-    console.error('fetch user failed', error, user)
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/users/current?minimal=true`,
+      {
+        headers: new Headers({Authorization: `Bearer ${token}`}),
+        signal: controller.signal,
+      },
+    )
+
+    if (response.status === 401) return {status: 'rejected'}
+    if (response.status === 403) {
+      // Rails refuses a token with an empty 403. One with a body is a firewall
+      // or the origin check turning the request away, not the token.
+      const body = await response.text()
+      return body.trim() ? unknown('blocked', 403) : {status: 'rejected'}
+    }
+    if (!response.ok) return unknown('http_error', response.status)
+
+    const body = await response.text()
+    let user: any
+    try {
+      user = JSON.parse(body)
+    } catch {
+      return unknown('not_json', response.status)
+    }
+
+    return user?.id
+      ? {status: 'user', user}
+      : unknown('no_user_id', response.status)
+  } catch {
+    return unknown(controller.signal.aborted ? 'timeout' : 'network_error')
+  } finally {
+    clearTimeout(id)
   }
+}
+
+/**
+ * Who a token belongs to: from the user cookie if there's a usable one,
+ * otherwise from Rails.
+ */
+export const lookupUser = async (
+  token: string,
+  userCookie?: string,
+): Promise<UserLookup> => {
+  if (userCookie) {
+    try {
+      const user = JSON.parse(userCookie)
+      if (user?.id) return {status: 'user', user}
+    } catch {
+      // An unreadable cookie is the same as none.
+    }
+  }
+
+  return fetchEggheadUser(token)
+}
+
+export const loadUser = async (token: string): Promise<any> => {
+  const lookup = await lookupUser(token)
+  return lookup.status === 'user' ? lookup.user : false
 }
