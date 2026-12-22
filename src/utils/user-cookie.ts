@@ -5,16 +5,11 @@
  * every purchase, so people with a few of them never got the cookie, and every
  * pricing and search request had to ask Rails who they were.
  *
- * Before you add a field, make sure it has a small, fixed size. The browser has
- * the full user in localStorage.
+ * Before you add a field, make sure it has a small, fixed size and says nothing
+ * personal. The browser has the full user in localStorage. This cookie isn't
+ * signed, so don't use it to decide whose data to show.
  */
-const USER_COOKIE_FIELDS = [
-  'id',
-  'email',
-  'contact_id',
-  'is_pro',
-  'is_instructor',
-] as const
+const USER_COOKIE_FIELDS = ['id', 'is_pro', 'is_instructor'] as const
 
 export const serializeUserCookie = (user: Record<string, any>): string =>
   JSON.stringify(user, [...USER_COOKIE_FIELDS])

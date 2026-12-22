@@ -10,10 +10,11 @@ import Layout from '@/components/app/layout'
 import {NextSeo} from 'next-seo'
 import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
-import {getLastChargeForActiveSubscription} from '@/lib/subscriptions'
+import {
+  getLastChargeForActiveSubscription,
+  type LastCharge,
+} from '@/lib/subscriptions'
 import Link from '@/components/link'
-
-type LastCharge = Awaited<ReturnType<typeof getLastChargeForActiveSubscription>>
 
 type PricingProps = {
   annualPrice: {
@@ -158,8 +159,8 @@ const Forever: FunctionComponent<React.PropsWithChildren<PricingProps>> & {
         </header>
 
         {/* Conditional body copy based on member status */}
-        {/* Show concise copy if user has an active subscription (stripeSubscriptionId exists) */}
-        {lastCharge?.stripeSubscriptionId ? (
+        {/* Show concise copy if user has an active subscription */}
+        {lastCharge?.hasSubscription ? (
           <BodyCopyMember amountPaid={lastCharge.amountPaid} />
         ) : (
           <BodyCopyFull />
@@ -304,23 +305,11 @@ Forever.getLayout = (Page: any, pageProps: any) => {
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
   async (ctx) => {
-    const ehUser = JSON.parse(ctx.req.cookies.eh_user || '{}')
     const authToken = ctx.req.cookies['eh_token_2020_11_22']
-    console.log('ehUser', ehUser)
-
     if (!authToken) return {props: {}}
 
-    const lastCharge = await getLastChargeForActiveSubscription(
-      ehUser.email,
-      authToken,
-    )
-
-    console.log('lastCharge', lastCharge)
-
     return {
-      props: {
-        lastCharge: lastCharge || null,
-      },
+      props: {lastCharge: await getLastChargeForActiveSubscription(authToken)},
     }
   },
 )

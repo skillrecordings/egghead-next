@@ -183,6 +183,153 @@ describe('shared lesson payload', () => {
     expect(shared.lesson_view_url).toBeNull()
   })
 
+  const answer = {
+    slug: 'some-lesson',
+    title: 'Some Lesson',
+    free_forever: false,
+    completed: true,
+    hls_url: 'https://media.example/some-lesson.m3u8',
+    dash_url: 'https://media.example/some-lesson.mpd',
+    download_url: 'https://rails.example/some-lesson/signed_download',
+    collection: {
+      slug: 'some-course',
+      lessons: [{slug: 'some-lesson', title: 'Some Lesson', completed: true}],
+    },
+  }
+
+  test("a paid lesson's payload has nobody's streams, download or progress, even if Rails sends them", () => {
+    expect(toSharedLessonPayload(answer)).toEqual({
+      slug: 'some-lesson',
+      title: 'Some Lesson',
+      free_forever: false,
+      completed: false,
+      hls_url: null,
+      dash_url: null,
+      download_url: null,
+      lesson_view_url: null,
+      collection: {
+        slug: 'some-course',
+        lessons: [
+          {slug: 'some-lesson', title: 'Some Lesson', completed: false},
+        ],
+      },
+    })
+  })
+
+  test.each([
+    {free_forever: true},
+    {free_forever: false, is_pro_content: false},
+  ])('an open lesson keeps its streams, without progress: %p', (open) => {
+    const shared = toSharedLessonPayload({...answer, ...open})
+    expect([shared.hls_url, shared.dash_url]).toEqual([
+      answer.hls_url,
+      answer.dash_url,
+    ])
+    expect(shared.completed).toBe(false)
+  })
+
+  test.each([{is_pro_content: true}, {is_pro_content: null}, {}])(
+    "a lesson we don't know is open loses its streams: %p",
+    (flags) => {
+      const {free_forever: _free, ...unmarked} = answer
+      const shared: any = toSharedLessonPayload({...unmarked, ...flags})
+      expect([shared.hls_url, shared.dash_url]).toEqual([null, null])
+    },
+  )
+
+  test('the shared page asks Rails whether a lesson is Pro', async () => {
+    mockRequest.mockResolvedValue({lesson: {...answer, is_pro_content: false}})
+    const lesson = await loadLesson('some-lesson')
+
+    expect(mockRequest.mock.calls[0][0]).toMatch(/\bis_pro_content\b/)
+    expect(toSharedLessonPayload(lesson as any).hls_url).toBe(answer.hls_url)
+  })
+
+  test('a talk goes by the same rule', () => {
+    const talk = {...answer, slug: 'some-talk', path: '/talks/some-talk'}
+    const streams = (is_pro_content: boolean) => {
+      const shared = toSharedLessonPayload({...talk, is_pro_content})
+      return [shared.hls_url, shared.dash_url]
+    }
+
+    expect(streams(false)).toEqual([talk.hls_url, talk.dash_url])
+    expect(streams(true)).toEqual([null, null])
+  })
+
+  // Every visitor gets these. If you add a field to the query, this fails until
+  // you've decided whether it's the same for everyone. If it isn't, strip it.
+  test('the shared page carries only fields someone has looked at', async () => {
+    mockRequest.mockImplementation(async (query: string) => {
+      const lesson: Record<string, unknown> = {}
+      let depth = 0
+      for (const line of query.split('\n')) {
+        const field = /^\s*(\w+)/.exec(line)?.[1]
+        if (depth === 2 && field) lesson[field] = `${field} value`
+        depth += line.split('{').length - line.split('}').length
+      }
+      return {lesson, lesson_comments: []}
+    })
+    const shared = toSharedLessonPayload(
+      (await loadLesson('some-lesson')) as any,
+    )
+
+    expect(Object.keys(shared).sort()).toEqual([
+      'code_url',
+      'collection',
+      'comments',
+      'completed',
+      'created_at',
+      'dash_url',
+      'description',
+      'download_url',
+      'duration',
+      'free_forever',
+      'hls_url',
+      'http_url',
+      'icon_url',
+      'id',
+      'instructor',
+      'is_pro_content',
+      'lesson_view_url',
+      'ogImage',
+      'path',
+      'primary_tag',
+      'published_at',
+      'repo_url',
+      'slug',
+      'staff_notes_url',
+      'state',
+      'subtitles_url',
+      'tags',
+      'thumb_url',
+      'title',
+      'transcript',
+      'transcript_url',
+      'updated_at',
+    ])
+    expect(shared).toMatchObject({
+      completed: false,
+      dash_url: null,
+      download_url: null,
+      hls_url: null,
+      lesson_view_url: null,
+    })
+  })
+
+  test("a download link that isn't text is dropped, not thrown on", () => {
+    const download_url: any = {url: 'https://rails.example/signed_download'}
+    expect(
+      toSharedLessonPayload({...answer, download_url}).download_url,
+    ).toBeNull()
+  })
+
+  test('our own download route stays, because it checks membership', () => {
+    const download_url = '/api/lessons/some-lesson/download'
+    expect(toSharedLessonPayload({...answer, download_url}).download_url).toBe(
+      download_url,
+    )
+  })
+
   test('the static/shared loadLesson path never sends a viewer token', async () => {
     mockRequest.mockResolvedValue({
       lesson: {

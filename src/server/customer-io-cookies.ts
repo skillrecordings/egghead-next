@@ -26,9 +26,28 @@ export const getCioIdentifierCookieOptions = () => {
   return buildCookieOptions(YEAR_COOKIE_MAX_AGE_SECONDS, 'lax')
 }
 
-export function clearCustomerCookie(res: NextResponse) {
+export function clearCustomerIdCookie(res: NextResponse) {
   res.cookies.delete(CIO_COOKIE_KEY)
-  res.cookies.delete(CIO_CUSTOMER_OBJECT_KEY)
+}
+
+export function clearCustomerObjectCookie(res: NextResponse) {
+  // A browser only drops a cookie if the domain matches the one it was set
+  // with, so use the same options as `setCustomerCookie`.
+  res.cookies.set(CIO_CUSTOMER_OBJECT_KEY, '', {
+    ...buildCookieOptions(0),
+    expires: new Date(0),
+  })
+}
+
+/**
+ * Keeps only what the site reads. The profile also holds the person's email and
+ * rough location, and nothing on the page needs those in a cookie.
+ */
+export function serializeCustomerCookie({id, attributes}: any) {
+  return JSON.stringify({
+    id,
+    attributes: {pro: attributes?.pro, instructor: attributes?.instructor},
+  })
 }
 
 export function setCustomerCookie(res: NextResponse, customer: any) {
@@ -41,10 +60,9 @@ export function setCustomerCookie(res: NextResponse, customer: any) {
   }
 
   if (customer) {
-    const {id, attributes} = customer
     res.cookies.set(
       CIO_CUSTOMER_OBJECT_KEY,
-      JSON.stringify({id, attributes}),
+      serializeCustomerCookie(customer),
       buildCookieOptions(TWO_DAY_COOKIE_MAX_AGE_SECONDS),
     )
   }

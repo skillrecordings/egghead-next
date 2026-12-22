@@ -9,22 +9,17 @@ import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
 import {extractUserContext} from '@/lib/logging'
 import {middleware} from '@/middleware'
 
+const mockLimit = jest.fn()
 jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
 jest.mock('@vercel/kv', () => ({kv: {}}))
 jest.mock('@upstash/ratelimit', () => ({
   Ratelimit: class {
     static slidingWindow() {}
-    limit = async () => ({success: true})
+    limit = () => mockLimit()
   },
 }))
 
-const slim = {
-  id: 42,
-  email: 'member@example.com',
-  contact_id: '00000000-0000-0000-0000-000000000000',
-  is_pro: true,
-  is_instructor: false,
-}
+const slim = {id: 42, is_pro: true, is_instructor: false}
 
 const purchase = {
   id: 100000,
@@ -43,6 +38,8 @@ const purchase = {
 
 const heavyBuyer = {
   ...slim,
+  email: 'member@example.com',
+  contact_id: 'co_0000000000000',
   name: 'Sample Member',
   avatar_url: 'https://avatars.example/a.png',
   roles: ['user'],
@@ -53,13 +50,13 @@ const heavyBuyer = {
 const realFetch = global.fetch
 const fetchMock = jest.fn()
 
-const visit = (userCookie?: string) => {
+const visit = (userCookie?: string, path = '/pricing') => {
   const cookies = [`${ACCESS_TOKEN_KEY}=a-token`]
   if (userCookie) {
     cookies.push(`${EGGHEAD_USER_COOKIE_KEY}=${encodeURIComponent(userCookie)}`)
   }
   return middleware(
-    new NextRequest('https://egghead.io/pricing', {
+    new NextRequest(`https://egghead.io${path}`, {
       headers: {cookie: cookies.join('; ')},
     }),
   )
@@ -70,6 +67,7 @@ const savedUser = (response: Awaited<ReturnType<typeof visit>>) =>
 
 beforeEach(() => {
   fetchMock.mockReset()
+  mockLimit.mockReset().mockResolvedValue({success: true})
   global.fetch = fetchMock as any
 })
 
@@ -97,16 +95,11 @@ test('someone with 50 purchases gets a cookie that fits', async () => {
   expect(JSON.parse(saved)).toEqual(slim)
 })
 
-test('it fits with the longest email there can be', async () => {
-  railsSays({...heavyBuyer, email: `${'+'.repeat(241)}@example.com`})
-  const saved = savedUser(await visit())!
-
-  expect(encodeURIComponent(saved).length).toBeLessThan(4000)
-})
-
 describe('a cookie saved before this change', () => {
   const oldCookie = JSON.stringify({
     ...slim,
+    email: 'member@example.com',
+    contact_id: 'co_0000000000000',
     name: 'Sample Member',
     purchased: [purchase],
   })
@@ -139,4 +132,15 @@ describe('a cookie saved before this change', () => {
     expect(userId(oldCookie)).toBe(42)
     expect(userId(JSON.stringify(slim))).toBe(42)
   })
+})
+
+test('search never limits someone signed in, member or not', async () => {
+  mockLimit.mockResolvedValue({success: false})
+  const response = await visit(
+    JSON.stringify({id: 42, is_pro: false, is_instructor: false}),
+    '/q',
+  )
+
+  expect(response.headers.get('location')).toBeNull()
+  expect(mockLimit).not.toHaveBeenCalled()
 })

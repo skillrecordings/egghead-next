@@ -56,7 +56,9 @@ export async function getMiddlewareResponse(req: NextRequest) {
       case isLoggedInMember:
         response = rewriteToPath('/user/membership', req)
         break
-      case isMember:
+      // A member who isn't signed in. If we couldn't tell, they may well be, so
+      // don't ask them to log in.
+      case isMember && !isUserUnknown:
         response = rewriteToPath('/login', req)
         break
       default:
@@ -67,7 +69,7 @@ export async function getMiddlewareResponse(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith(SEARCH_PAGE_PATH)) {
     switch (true) {
       case isLoggedInMember:
-      case user?.email:
+      case Boolean(user?.id):
       case isMember:
         response = NextResponse.next()
         break
