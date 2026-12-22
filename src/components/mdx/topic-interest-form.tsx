@@ -150,24 +150,13 @@ const EmailForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
             </div>
           )}
           {isError && (
-            <div>
-              <p>
-                Something Went Wrong{' '}
-                <span role="img" aria-label="sweating">
-                  😅
-                </span>
-              </p>
-              <p className="pt-3">
-                Are you using an aggressive ad blocker such as Privacy Badger?
-                Please disable it for this site and reload the page to try
-                again.
-              </p>
-              <p className="pt-3">
-                If you <strong>aren't</strong> running aggressive adblocking
-                please check the console for errors and email support@egghead.io
-                with any info and we will help you ASAP.
-              </p>
-            </div>
+            <p
+              role="alert"
+              className="text-center text-gray-600 dark:text-gray-300"
+            >
+              Sorry, that didn't go through. Please reload the page and try
+              again, or email support@egghead.io.
+            </p>
           )}
         </div>
       </div>

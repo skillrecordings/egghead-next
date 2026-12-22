@@ -71,6 +71,10 @@ test.each(forms)('%s: says so when it did not work', async (...form) => {
   fillIn()
 
   expect(await screen.findByText('Something went wrong!')).toBeTruthy()
+  // The forms sit on a pale box inside white text, so this needs its own colour.
+  const message = screen.getByRole('alert')
+  expect(message.textContent).toMatch(/try again, or email support@egghead\.io/)
+  expect(message.className).toContain('text-gray-600')
   expect(screen.queryByText(thanks)).toBeNull()
   expect(mockTrack).not.toHaveBeenCalled()
 })
