@@ -494,7 +494,8 @@ export async function loadLesson(
  * - `lesson_view_url` and `complete_url`: the player fetches them per viewer
  *   with `loadLessonViewUrl`.
  * - a paid lesson's streams: the page asks `getLessonbySlug` for them. A
- *   lesson counts as paid unless we know it isn't.
+ *   lesson counts as paid unless we know it isn't. That's stricter than Rails
+ *   on purpose: a Pro lesson in a free series is asked for again too.
  * - a download link, unless it's our own route, which checks membership.
  * - progress: the page asks `progress.forLesson`.
  */
@@ -509,9 +510,10 @@ export function toSharedLessonPayload<T extends Record<string, any>>(
     if (shared.hls_url) shared.hls_url = null
     if (shared.dash_url) shared.dash_url = null
   }
-  if (shared.download_url && !shared.download_url.startsWith('/api/lessons/')) {
-    shared.download_url = null
-  }
+  const {download_url} = shared
+  const isOurDownload =
+    typeof download_url === 'string' && download_url.startsWith('/api/lessons/')
+  if (download_url && !isOurDownload) shared.download_url = null
   if (Array.isArray(shared.collection?.lessons)) {
     shared.collection = {
       ...shared.collection,
