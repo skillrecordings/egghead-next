@@ -13,7 +13,7 @@ type LoginFormProps = {
   button?: string
   label?: string
   formClassName?: string
-  onSubmit: (value: any, setIsError: any) => void
+  onSubmit: (value: any, setIsError: any) => void | Promise<void>
 }
 
 const EmailForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
@@ -68,9 +68,13 @@ const EmailForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
             <Formik
               initialValues={{email: ''}}
               validationSchema={loginSchema}
-              onSubmit={(values) => {
-                setIsSubmitted(true)
-                onSubmit(values, setIsError)
+              onSubmit={async (values) => {
+                try {
+                  await onSubmit(values, setIsError)
+                  setIsSubmitted(true)
+                } catch {
+                  setIsError(true)
+                }
               }}
             >
               {(props) => {

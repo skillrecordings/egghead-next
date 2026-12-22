@@ -1,4 +1,5 @@
 import {NextResponse, type NextRequest} from 'next/server'
+import {ipAddress} from '@vercel/functions'
 import axios from 'axios'
 import {Ratelimit} from '@upstash/ratelimit'
 import {kv} from '@vercel/kv'
@@ -33,7 +34,7 @@ const formAnswers = z
   .strict()
 
 // mdx/topic-interest-form.tsx: `<topic>_interest`, holding the page's slug
-const TOPIC_KEY = /^[a-z0-9][a-z0-9_-]{0,63}_interest$/
+const TOPIC_KEY = /^(?!unsubscribed)[a-z0-9][a-z0-9_-]{0,63}_interest$/
 
 const interestRequest = z.object({
   email: z.string().trim().email().max(254),
@@ -57,12 +58,30 @@ const interestRequest = z.object({
     .refine((attributes) => Object.keys(attributes).length === 1),
 })
 
-const ratelimit = new Ratelimit({
+const perIp = new Ratelimit({
   redis: kv,
   limiter: Ratelimit.slidingWindow(10, '1 h'),
   analytics: false,
   prefix: 'egh-next-cio-interest-ratelimit',
 })
+// Caps a run from many IPs.
+const everyone = new Ratelimit({
+  redis: kv,
+  limiter: Ratelimit.slidingWindow(200, '1 h'),
+  analytics: false,
+  prefix: 'egh-next-cio-interest-ratelimit-all',
+})
+
+// Only our own pages may post here, so another site can't make its visitors do it.
+const fromOurPage = (req: NextRequest) => {
+  const site = req.headers.get('sec-fetch-site')
+  if (site) return site === 'same-origin'
+  return req.headers.get('origin') === req.nextUrl.origin
+}
+
+const isJson = (req: NextRequest) =>
+  req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ===
+  'application/json'
 
 const TIMEOUT_MS = 5000
 
@@ -72,17 +91,18 @@ const reject = (status: number, reason: string) => {
 }
 
 export async function POST(req: NextRequest) {
+  if (!fromOurPage(req)) return reject(403, 'other_origin')
+  if (!isJson(req)) return reject(415, 'not_json')
+
   const parsed = interestRequest.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return reject(400, 'invalid_payload')
   const {email, attributes} = parsed.data
 
-  const ip =
-    req.headers.get('x-real-ip') ??
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown'
   try {
-    const {success} = await ratelimit.limit(ip)
-    if (!success) return reject(429, 'rate_limit')
+    const ip = await perIp.limit(ipAddress(req) ?? 'unknown')
+    if (!ip.success) return reject(429, 'rate_limit')
+    const all = await everyone.limit('all')
+    if (!all.success) return reject(429, 'rate_limit_all')
   } catch {
     // Take the signup anyway. Rails has its own limit per email.
     logEvent('warn', 'cio_interest.rate_limit_unavailable', {})
@@ -95,7 +115,8 @@ export async function POST(req: NextRequest) {
     const {contact_id} = await requestContactGuid(email, token)
     if (!isValidCioId(contact_id)) return reject(502, 'no_contact')
 
-    // Fill in a new contact's email, but never change one that's already set.
+    // Creates the person if Customer.io doesn't know them, so that their answer isn't lost.
+    // Fills in the email only when we know there isn't one: never on a failed or odd lookup.
     const isNew = (await existingCioEmail(contact_id)) === ''
 
     await axios.put(

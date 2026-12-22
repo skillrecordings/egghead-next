@@ -15,16 +15,23 @@ const UpcomingSale = () => {
 
   const [email, setEmail] = React.useState<string>('')
   const [signedUp, setSignedUp] = React.useState<boolean>(false)
+  const [failed, setFailed] = React.useState<boolean>(false)
 
   async function handleClick(submittedEmail?: string) {
     setSignedUp(true)
+    setFailed(false)
 
     // there will only be a submittedEmail if there is no viewer.
     // subscriber can still exist because it looks at cookies in the browser but would be confusing for the user if a different email was used than the one they submitted
     if (submittedEmail) {
-      await submitInterest(submittedEmail, {
-        [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
-      })
+      try {
+        await submitInterest(submittedEmail, {
+          [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
+        })
+      } catch {
+        setSignedUp(false)
+        setFailed(true)
+      }
     } else if (subscriber) {
       cioIdentify(subscriber.id, {
         [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
@@ -89,6 +96,12 @@ const UpcomingSale = () => {
                 >
                   Notify Me
                 </button>
+                {failed && (
+                  <p role="alert" className="pt-2 text-sm text-red-600">
+                    Sorry, that didn't go through. Please try again, or email
+                    support@egghead.io.
+                  </p>
+                )}
               </form>
             )}
           </div>
