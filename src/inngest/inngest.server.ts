@@ -1,5 +1,4 @@
 import {Inngest, EventSchemas} from 'inngest'
-import {MUX_WEBHOOK_EVENT, MuxWebhook} from './events/mux-webhook'
 import {
   DEEPGRAM_WEBHOOK_EVENT,
   DeepgramWebhook,
@@ -43,7 +42,6 @@ import {
 } from '@/inngest/events/guide-published'
 
 type Events = {
-  [MUX_WEBHOOK_EVENT]: MuxWebhook
   [STRIPE_WEBHOOK_EVENT]: StripeWebhook
   [LIFETIME_PURCHASE_EVENT]: LifetimePurchase
   [SPECIFIC_PRODUCT_PURCHASE_EVENT]: SpecificProductPurchase
