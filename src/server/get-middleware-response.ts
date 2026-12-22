@@ -56,7 +56,9 @@ export async function getMiddlewareResponse(req: NextRequest) {
       case isLoggedInMember:
         response = rewriteToPath('/user/membership', req)
         break
-      case isMember:
+      // A member who isn't signed in. If we couldn't tell, they may well be, so
+      // don't ask them to log in.
+      case isMember && !isUserUnknown:
         response = rewriteToPath('/login', req)
         break
       default:

@@ -5,7 +5,12 @@
  * or down. These run the real middleware with only the network faked.
  */
 import {NextRequest} from 'next/server'
-import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
+import {
+  ACCESS_TOKEN_KEY,
+  CIO_CUSTOMER_OBJECT_KEY,
+  CIO_IDENTIFIER_KEY,
+  EGGHEAD_USER_COOKIE_KEY,
+} from '@/config'
 import {logEvent} from '@/utils/structured-log'
 import {middleware} from '@/middleware'
 
@@ -22,8 +27,12 @@ const member = {id: 42, email: 'member@example.com', is_pro: true}
 const realFetch = global.fetch
 const fetchMock = jest.fn()
 
-const visit = (userCookie?: string, path = '/pricing') => {
-  const cookies = [`${ACCESS_TOKEN_KEY}=a-token`]
+const visit = (
+  userCookie?: string,
+  path = '/pricing',
+  otherCookies: string[] = [],
+) => {
+  const cookies = [`${ACCESS_TOKEN_KEY}=a-token`, ...otherCookies]
   if (userCookie) {
     cookies.push(`${EGGHEAD_USER_COOKIE_KEY}=${encodeURIComponent(userCookie)}`)
   }
@@ -34,8 +43,22 @@ const visit = (userCookie?: string, path = '/pricing') => {
   )
 }
 
+const answers = (body: string, status: number, headers = {}) =>
+  fetchMock.mockImplementation(
+    async () => new Response(body, {status, headers}),
+  )
+
+// Rails puts this header on its own answers. Things in front of it don't.
 const railsAnswers = (body: string, status: number) =>
-  fetchMock.mockImplementation(async () => new Response(body, {status}))
+  answers(body, status, {'x-request-id': 'a-request'})
+
+// Customer.io's cookies, which say they're a member without saying who's
+// signed in.
+const customer = {id: 'cio-1', attributes: {pro: 'true'}}
+const memberCookies = [
+  `${CIO_IDENTIFIER_KEY}=${customer.id}`,
+  `${CIO_CUSTOMER_OBJECT_KEY}=${encodeURIComponent(JSON.stringify(customer))}`,
+]
 
 // Rails never answers. Like the real fetch, it stops when it's told to.
 const railsHangs = () =>
@@ -93,9 +116,24 @@ describe("when we can't tell who someone is", () => {
       {reason: 'http_error', http_status: 500},
     ],
     [
-      'a firewall blocks us',
-      () => railsAnswers('Forbidden\n', 403),
+      'the origin check blocks us',
+      () => answers('Forbidden\n', 403),
       {reason: 'blocked', http_status: 403},
+    ],
+    [
+      'Rails sends a 403 that says something',
+      () => railsAnswers('{"message":"Not here"}', 403),
+      {reason: 'blocked', http_status: 403},
+    ],
+    [
+      'something in front of Rails sends an empty 403',
+      () => answers('', 403),
+      {reason: 'blocked', http_status: 403},
+    ],
+    [
+      'something in front of Rails sends a 401',
+      () => answers('', 401),
+      {reason: 'blocked', http_status: 401},
     ],
     [
       "the answer isn't JSON",
@@ -129,6 +167,14 @@ describe("when we can't tell who someone is", () => {
     expect(response.headers.get('set-cookie')).toBeNull()
   })
 
+  test("a member isn't asked to log in", async () => {
+    railsAnswers('', 503)
+    const response = await visit(undefined, '/pricing', memberCookies)
+
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull()
+    expect(response.headers.get('set-cookie')).toBeNull()
+  })
+
   test('search leaves the login alone too', async () => {
     railsAnswers('', 503)
     const response = await visit(undefined, '/q')
@@ -140,6 +186,7 @@ describe("when we can't tell who someone is", () => {
 describe('when Rails answers', () => {
   test.each([
     ['an empty 403, which is what Rails sends', '', 403],
+    ['a 403 with only a line break in it', '\n', 403],
     ['a 401', '{"error":"invalid_token"}', 401],
   ])('%s signs them out and saves no user', async (_name, body, status) => {
     railsAnswers(body, status)
@@ -151,6 +198,22 @@ describe('when Rails answers', () => {
     })
     expect(response.cookies.get(EGGHEAD_USER_COOKIE_KEY)).toBeUndefined()
     expect(logEvent).not.toHaveBeenCalled()
+  })
+
+  test('a refused token clears a user cookie with no id as well', async () => {
+    railsAnswers('', 403)
+    const response = await visit('{"error":"invalid_token"}')
+
+    for (const name of [ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY]) {
+      expect(response.cookies.get(name)).toMatchObject({value: '', maxAge: 0})
+    }
+  })
+
+  test('a member with a refused token is asked to log in', async () => {
+    railsAnswers('', 403)
+    const response = await visit(undefined, '/pricing', memberCookies)
+
+    expect(response.headers.get('x-middleware-rewrite')).toContain('/login')
   })
 
   test('a good token saves the user and keeps the login', async () => {
@@ -174,6 +237,16 @@ describe('when Rails answers', () => {
       JSON.parse(response.cookies.get(EGGHEAD_USER_COOKIE_KEY)!.value),
     ).toEqual(member)
   })
+
+  test.each(['/lessons/some-lesson', '/courses/some-course'])(
+    "%s doesn't ask Rails or touch cookies",
+    async (path) => {
+      const response = await visit(undefined, path)
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(response.headers.get('set-cookie')).toBeNull()
+    },
+  )
 
   test("a usable user cookie means we don't ask Rails", async () => {
     const response = await visit(JSON.stringify(member))

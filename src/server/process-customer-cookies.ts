@@ -134,6 +134,7 @@ export function setCookiesForResponse(
     clearAccessTokenCookie(res)
   }
 
+  // This page may be wrong for them, so nothing should keep a copy of it.
   if (isUserUnknown) {
     res.headers.set('Cache-Control', 'private, no-store')
   }

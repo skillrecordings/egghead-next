@@ -20,6 +20,31 @@ const unknown = (reason: string, httpStatus?: number): UserLookup => {
   return {status: 'unknown'}
 }
 
+// We won't read this body, so let the connection go.
+const discardBody = (response: Response) => {
+  response.body?.cancel().catch(() => {})
+}
+
+/**
+ * Whether a 401 or 403 is Rails refusing the token, not something in front of
+ * it (a firewall, the CDN, our origin check) turning the request away.
+ *
+ * Rails puts `x-request-id` on its own answers, and refuses a token with an
+ * empty 403. The origin check answers before Rails adds that header, and its
+ * 403 has a body.
+ */
+async function isRefusedByRails(response: Response) {
+  if (!response.headers.has('x-request-id')) {
+    discardBody(response)
+    return false
+  }
+  if (response.status === 401) {
+    discardBody(response)
+    return true
+  }
+  return !(await response.text()).trim()
+}
+
 /**
  * Asks Rails who a token belongs to.
  * @param timeout The amount of time to wait, body included. Needs to be short
@@ -42,14 +67,15 @@ async function fetchEggheadUser(
       },
     )
 
-    if (response.status === 401) return {status: 'rejected'}
-    if (response.status === 403) {
-      // Rails refuses a token with an empty 403. One with a body is a firewall
-      // or the origin check turning the request away, not the token.
-      const body = await response.text()
-      return body.trim() ? unknown('blocked', 403) : {status: 'rejected'}
+    if (response.status === 401 || response.status === 403) {
+      return (await isRefusedByRails(response))
+        ? {status: 'rejected'}
+        : unknown('blocked', response.status)
     }
-    if (!response.ok) return unknown('http_error', response.status)
+    if (!response.ok) {
+      discardBody(response)
+      return unknown('http_error', response.status)
+    }
 
     const body = await response.text()
     let user: any
