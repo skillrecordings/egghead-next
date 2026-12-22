@@ -218,8 +218,8 @@ export const getStaticProps: GetStaticProps = withHeaderBannerStaticProps(
 
       return {
         props: {
-          // ISR payload is shared by every visitor: never ship a
-          // viewer-gated lesson_view_url in it.
+          // ISR payload is shared by every visitor: never ship anything
+          // that belongs to one of them in it.
           initialLesson: toSharedLessonPayload(initialLesson),
         },
         revalidate: metadataDegraded ? 60 : LESSON_REVALIDATE_SECONDS,

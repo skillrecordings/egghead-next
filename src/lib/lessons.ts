@@ -487,18 +487,40 @@ export async function loadLesson(
 }
 
 /**
- * Strip viewer-gated fields from a lesson before it goes into a shared
- * ISR/CDN payload. Rails only returns `lesson_view_url` to a signed-in caller,
- * so a static payload must never carry it; the player fetches it per viewer
- * with `loadLessonViewUrl` instead. `complete_url` is per lesson view (it
- * comes back from the view POST, not the lesson query) and is removed too in
- * case a payload ever carries one.
+ * Strip what belongs to one viewer from a lesson before it goes into a shared
+ * ISR/CDN payload. The page is built without a viewer, so Rails shouldn't send
+ * any of it. This makes sure one wrong answer can't be stored for everyone.
+ *
+ * - `lesson_view_url` and `complete_url`: the player fetches them per viewer
+ *   with `loadLessonViewUrl`.
+ * - a paid lesson's streams: the page asks `getLessonbySlug` for them.
+ * - a download link, unless it's our own route, which checks membership.
+ * - progress: the page asks `progress.forLesson`.
  */
 export function toSharedLessonPayload<T extends Record<string, any>>(
   lesson: T,
 ): T {
-  const {complete_url: _completeUrl, ...shared} = lesson
-  return {...shared, lesson_view_url: null} as unknown as T
+  const {complete_url: _completeUrl, ...rest} = lesson
+  const shared: Record<string, any> = {...rest, lesson_view_url: null}
+
+  if ('completed' in shared) shared.completed = false
+  if (shared.free_forever !== true) {
+    if (shared.hls_url) shared.hls_url = null
+    if (shared.dash_url) shared.dash_url = null
+  }
+  if (shared.download_url && !shared.download_url.startsWith('/api/lessons/')) {
+    shared.download_url = null
+  }
+  if (Array.isArray(shared.collection?.lessons)) {
+    shared.collection = {
+      ...shared.collection,
+      lessons: shared.collection.lessons.map((item: Record<string, any>) =>
+        item?.completed ? {...item, completed: false} : item,
+      ),
+    }
+  }
+
+  return shared as T
 }
 
 const loadLessonViewUrlQuery = /* GraphQL */ `

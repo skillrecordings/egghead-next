@@ -228,8 +228,8 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
         res.setHeader('Cache-Control', 's-maxage=1, stale-while-revalidate')
         return {
           props: {
-            // CDN-cached (s-maxage) and shared by every visitor: never ship a
-            // viewer-gated lesson_view_url in it.
+            // CDN-cached (s-maxage) and shared by every visitor: never ship
+            // anything that belongs to one of them in it.
             initialLesson: initialLesson
               ? toSharedLessonPayload(initialLesson)
               : initialLesson,
