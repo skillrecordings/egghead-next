@@ -3,7 +3,7 @@ import {track} from '@/utils/analytics'
 import EmailForm from '../../cta/email/email-form'
 import useCio from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
-import {requestSignInEmail} from '@/utils/request-signin-email'
+import {submitInterest} from '@/utils/cio/submit-interest'
 
 const OnlinePresenceEmailEntryForm: React.FC<
   React.PropsWithChildren<unknown>
@@ -14,17 +14,17 @@ const OnlinePresenceEmailEntryForm: React.FC<
   const onSubmit = async (values: any) => {
     const {email} = values
 
-    let id = subscriber?.id || viewer?.contact_id
+    const id = subscriber?.id || viewer?.contact_id
+    const answer = {online_presence: 'yes'}
 
-    if (!id) {
-      const {contact_id} = await requestSignInEmail(email)
-      id = contact_id
+    if (id) {
+      cioIdentify(id, {
+        email: subscriber?.email || viewer?.email || email,
+        ...answer,
+      })
+    } else {
+      await submitInterest(email, answer)
     }
-
-    cioIdentify(id, {
-      email: subscriber?.email || viewer?.email || email,
-      online_presence: 'yes',
-    })
     track('submitted email', {
       location: 'online-presence',
     })

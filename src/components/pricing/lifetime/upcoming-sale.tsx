@@ -4,7 +4,7 @@ import emailIsValid from '@/utils/email-is-valid'
 import PoweredByStripe from '@/components/pricing/powered-by-stripe'
 import useCio from '@/hooks/use-cio'
 import {INTERESTED_IN_LIFETIME_SINCE} from '@/utils/cio/subscriber-attributes'
-import {requestSignInEmail} from '@/utils/request-signin-email'
+import {submitInterest} from '@/utils/cio/submit-interest'
 import {cx} from 'class-variance-authority'
 import {CheckCircleIcon} from '@heroicons/react/solid'
 import {PlanTitle} from './active-sale'
@@ -22,10 +22,7 @@ const UpcomingSale = () => {
     // there will only be a submittedEmail if there is no viewer.
     // subscriber can still exist because it looks at cookies in the browser but would be confusing for the user if a different email was used than the one they submitted
     if (submittedEmail) {
-      const {contact_id} = await requestSignInEmail(submittedEmail)
-
-      cioIdentify(contact_id, {
-        email: submittedEmail,
+      await submitInterest(submittedEmail, {
         [INTERESTED_IN_LIFETIME_SINCE]: Math.floor(Date.now() / 1000),
       })
     } else if (subscriber) {

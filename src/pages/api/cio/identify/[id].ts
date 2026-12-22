@@ -6,6 +6,7 @@ import {CIO_IDENTIFIER_KEY} from '@/config'
 import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
 import {inngest} from '@/inngest/inngest.server'
 import {SEND_SLACK_MESSAGE_EVENT} from '@/inngest/events/send-slack-message'
+import {existingCioEmail} from '@/utils/cio/existing-cio-email'
 import {reportCioApiError} from '@/utils/cio/report-cio-api-error'
 import {INTERESTED_IN_LIFETIME_SINCE} from '@/utils/cio/subscriber-attributes'
 import {
@@ -19,14 +20,7 @@ const axios = require('axios')
 
 const tracer = getTracer('cio-identify-api')
 
-const CIO_BASE_URL = `https://beta-api.customer.io/v1/api/`
-const CIO_TIMEOUT_MS = 3000
 const RAILS_TIMEOUT_MS = 5000
-
-const cioAxios = axios.create({
-  baseURL: CIO_BASE_URL,
-  timeout: CIO_TIMEOUT_MS,
-})
 
 const eggAxios = axios.create({
   baseURL: process.env.NEXT_PUBLIC_AUTH_DOMAIN,
@@ -119,27 +113,6 @@ async function tokenOwnsContact(req: NextApiRequest, id: string) {
     return Boolean(current?.contact_id) && current.contact_id === id
   } catch {
     return false
-  }
-}
-
-// Server-side only; the customer read here is never returned to the client.
-async function existingCioEmail(id: string): Promise<string | undefined> {
-  try {
-    const {data} = await cioAxios.get(
-      `/customers/${encodeURIComponent(id)}/attributes`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.CUSTOMER_IO_APPLICATION_API_KEY}`,
-        },
-      },
-    )
-    const email =
-      data?.customer?.attributes?.email ?? data?.customer?.email ?? ''
-    return typeof email === 'string' ? email : ''
-  } catch (error: any) {
-    // A brand-new contact has no Customer.io record yet.
-    if (error?.response?.status === 404) return ''
-    return undefined
   }
 }
 

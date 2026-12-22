@@ -1,8 +1,10 @@
 import axios from 'axios'
 
 /**
+ * Server only: whoever holds a contact's id can change its email settings.
+ *
  * Rails limits how often one IP may ask. Our servers share IPs with other
- * people, so they pass a bot `token` to be told apart. Browsers don't have one.
+ * people, so they pass a bot `token` to be told apart.
  */
 export const requestContactGuid = (email: string, token?: string) => {
   return axios
@@ -12,7 +14,10 @@ export const requestContactGuid = (email: string, token?: string) => {
         email,
         client_id: process.env.NEXT_PUBLIC_CLIENT_ID,
       },
-      token ? {headers: {Authorization: `Bearer ${token}`}} : undefined,
+      {
+        timeout: 5000,
+        ...(token && {headers: {Authorization: `Bearer ${token}`}}),
+      },
     )
     .then(({data}) => data)
 }

@@ -3,7 +3,7 @@ import {track} from '@/utils/analytics'
 import EmailForm from '../../cta/email/email-form'
 import useCio from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
-import {requestSignInEmail} from '@/utils/request-signin-email'
+import {submitInterest} from '@/utils/cio/submit-interest'
 
 const EmailEntryForm: React.FC<React.PropsWithChildren<unknown>> = () => {
   const {subscriber, cioIdentify} = useCio()
@@ -12,17 +12,17 @@ const EmailEntryForm: React.FC<React.PropsWithChildren<unknown>> = () => {
   const onSubmit = async (values: any) => {
     const {email} = values
 
-    let id = subscriber?.id || viewer?.contact_id
+    const id = subscriber?.id || viewer?.contact_id
+    const answer = {career_chat: 'yes'}
 
-    if (!id) {
-      const {contact_id} = await requestSignInEmail(email)
-      id = contact_id
+    if (id) {
+      cioIdentify(id, {
+        email: subscriber?.email || viewer?.email || email,
+        ...answer,
+      })
+    } else {
+      await submitInterest(email, answer)
     }
-
-    cioIdentify(id, {
-      email: subscriber?.email || viewer?.email || email,
-      career_chat: 'yes',
-    })
     track('submitted email', {
       location: 'level-up',
     })

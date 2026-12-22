@@ -3,7 +3,7 @@ import {track} from '@/utils/analytics'
 import EmailForm from '../cta/email/email-form'
 import useCio from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
-import {requestContactGuid} from '@/utils/request-contact-guid'
+import {submitInterest} from '@/utils/cio/submit-interest'
 
 const EmailEntryForm: React.FC<React.PropsWithChildren<any>> = ({
   campaignAttribute,
@@ -18,17 +18,17 @@ const EmailEntryForm: React.FC<React.PropsWithChildren<any>> = ({
   const onSubmit = async (values: any) => {
     const {email} = values
 
-    let id = subscriber?.id || viewer?.contact_id
+    const id = subscriber?.id || viewer?.contact_id
+    const answer = {[campaignAttribute]: 'yes'}
 
-    if (!id) {
-      const {contact_id} = await requestContactGuid(email)
-      id = contact_id
+    if (id) {
+      await cioIdentify(id, {
+        email: subscriber?.email || viewer?.email || email,
+        ...answer,
+      })
+    } else {
+      await submitInterest(email, answer)
     }
-
-    await cioIdentify(id, {
-      email: subscriber?.email || viewer?.email || email,
-      [campaignAttribute]: 'yes',
-    })
 
     track('submitted email cta', {
       location: siteLocation,
