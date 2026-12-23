@@ -3,6 +3,7 @@ import analytics from '@/utils/analytics'
 import axios from 'axios'
 import get from 'lodash/get'
 import cookie from './cookies'
+import saveCioIdCookie from './cio/save-cio-id-cookie'
 import * as serverCookie from 'cookie'
 import getAccessTokenFromCookie from './get-access-token-from-cookie'
 import {logEvent} from './structured-log'
@@ -11,7 +12,6 @@ import {
   ACCESS_TOKEN_KEY as CONFIG_ACCESS_TOKEN,
   EGGHEAD_USER_COOKIE_DAYS,
   EGGHEAD_USER_COOKIE_KEY,
-  CIO_IDENTIFIER_KEY,
 } from '../config'
 
 const http = axios.create()
@@ -131,9 +131,7 @@ export default class Auth {
         localStorage.setItem(USER_KEY, JSON.stringify(user))
         localStorage.setItem(VIEWING_AS_USER_KEY, get(user, 'email'))
 
-        if (user.contact_id) {
-          cookie.set(CIO_IDENTIFIER_KEY, user.contact_id)
-        }
+        saveCioIdCookie(user.contact_id)
 
         cookie.set(ACCESS_TOKEN_KEY, data.access_token.token, {
           expires: parseInt(expiresAt, 10),
@@ -177,6 +175,7 @@ export default class Auth {
 
   logout() {
     return new Promise((resolve) => {
+      saveCioIdCookie(null)
       resolve(this.clearLocalStorage())
     })
   }
@@ -341,9 +340,7 @@ export default class Auth {
           }
 
           analytics.identify(data)
-          if (data.contact_id) {
-            cookie.set(CIO_IDENTIFIER_KEY, data.contact_id)
-          }
+          saveCioIdCookie(data.contact_id)
           localStorage.setItem(USER_KEY, JSON.stringify(data))
           const userCookie = serializeUserCookie(data)
           if (userCookie) {

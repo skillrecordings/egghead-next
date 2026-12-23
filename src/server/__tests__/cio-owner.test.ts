@@ -323,6 +323,7 @@ describe('a failure gives no customer, and never logs the cookie or the id', () 
       'never finishes its body',
       async (_url, {signal}) =>
         new Response(
+          // The body only ends when the signal errors it, as a real one would.
           new ReadableStream({
             start: (stream) =>
               abort(signal, () => stream.error(new Error(CONTACT_ID))),
@@ -343,6 +344,47 @@ describe('a failure gives no customer, and never logs the cookie or the id', () 
     expect(settled).toHaveBeenCalledWith(null)
     expect(logged()).toEqual([
       ['warn', 'cio.customer_fetch_failed', {error_name: 'timeout'}],
+    ])
+  })
+
+  test.each([
+    ['a list', [profile]],
+    ['text', 'nobody'],
+    ['null', null],
+  ])('when Customer.io answers with %s', async (_name, body) => {
+    for (const answer of [body, {customer: body}]) {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify(answer)))
+      expect(await loadCio(CONTACT_ID)).toBeNull()
+    }
+  })
+
+  test('when only the customer cookie cannot be set', async () => {
+    const set = jest.fn((name: string, value: string, _options: any) => {
+      if (value && name === CIO_CUSTOMER_OBJECT_KEY) throw new TypeError(value)
+    })
+
+    setCookiesForResponse(
+      {cookies: {set}} as any,
+      new NextRequest('https://egghead.io/pricing'),
+      railsUser,
+      profile,
+    )
+
+    // The id was fine, and stays.
+    expect(set.mock.calls.map(([name, value]) => [name, value !== ''])).toEqual(
+      [
+        [CIO_IDENTIFIER_KEY, true],
+        [CIO_CUSTOMER_OBJECT_KEY, true],
+        [CIO_CUSTOMER_OBJECT_KEY, false],
+        [EGGHEAD_USER_COOKIE_KEY, true],
+      ],
+    )
+    expect(logged()).toEqual([
+      [
+        'error',
+        'auth.set_cookie_failed',
+        {cookie: 'customer', error_name: 'TypeError'},
+      ],
     ])
   })
 
@@ -379,18 +421,113 @@ describe('a failure gives no customer, and never logs the cookie or the id', () 
   })
 })
 
-test('someone with no profile in Customer.io gets no customer cookie', async () => {
-  fetchMock.mockImplementation(async (url: string) =>
-    isCioUrl(url)
-      ? new Response(JSON.stringify({errors: []}), {status: 404})
-      : railsKnowsThem(),
-  )
+// TypeScript's Headers doesn't know getSetCookie yet.
+const setCookies = (res: Response): string[] =>
+  (res.headers as any).getSetCookie()
 
-  const response = await visit('', {[ACCESS_TOKEN_KEY]: 'a-token'})
+describe("a cio_id that isn't the person Rails confirms", () => {
+  const OTHER_ID = 'co_00000000000000000000'
+  const noProfile = async () =>
+    new Response(JSON.stringify({errors: []}), {status: 404})
+  const tooSlow = (_url: string, {signal}: RequestInit) =>
+    new Promise<Response>((_resolve, reject) =>
+      signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+    )
+  const found = async () => new Response(JSON.stringify({customer: profile}))
 
-  expectOneLookupOf(CONTACT_ID)
-  expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)).toBeUndefined()
-  expect(response.cookies.get(CIO_IDENTIFIER_KEY)).toBeUndefined()
+  const visitAs = async (
+    user: object,
+    cio: (url: string, init: RequestInit) => Promise<Response>,
+    cookies: Record<string, string>,
+  ) => {
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) =>
+      isCioUrl(url)
+        ? cio(url, init)
+        : new Response(JSON.stringify(user), {
+            status: 200,
+            headers: {'x-request-id': 'r'},
+          }),
+    )
+    const response = await visit('', {
+      [ACCESS_TOKEN_KEY]: 'a-token',
+      ...cookies,
+    })
+    // From the headers: `response.cookies` only shows one cookie per name.
+    const idCookies = setCookies(response)
+      .filter((line) => line.startsWith(`${CIO_IDENTIFIER_KEY}=`))
+      .map((line) => ({
+        value: line.slice(CIO_IDENTIFIER_KEY.length + 1).split(';')[0],
+        domain: /domain=([^;]+)/i.exec(line)?.[1],
+        expired:
+          /max-age=0/i.test(line) && /expires=Thu, 01 Jan 1970/i.test(line),
+      }))
+    return {response, idCookies}
+  }
+
+  // The middleware's copy has a domain and the browser's doesn't, and clearing
+  // one leaves the other.
+  const bothCleared = [
+    {value: '', domain: '.egghead.io', expired: true},
+    {value: '', domain: undefined, expired: true},
+  ]
+
+  test.each<[string, object, typeof tooSlow]>([
+    ['they have no profile', railsUser, noProfile],
+    ['Customer.io is too slow', railsUser, tooSlow],
+    ['they have no contact id', {...railsUser, contact_id: null}, noProfile],
+  ])('is cleared when %s', async (_name, user, cio) => {
+    const {response, idCookies} = await visitAs(user, cio, {
+      [CIO_IDENTIFIER_KEY]: OTHER_ID,
+      [CIO_CUSTOMER_OBJECT_KEY]: JSON.stringify({...profile, id: OTHER_ID}),
+    })
+
+    expect(idCookies).toEqual(bothCleared)
+    expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value).toBe('')
+    // Clearing the browser's copy didn't lose the other cookies.
+    expect(setCookies(response).join()).toContain(
+      `${EGGHEAD_USER_COOKIE_KEY}=%7B`,
+    )
+  })
+
+  test('is replaced when they have a profile', async () => {
+    const {idCookies} = await visitAs(railsUser, found, {
+      [CIO_IDENTIFIER_KEY]: OTHER_ID,
+    })
+
+    expect(idCookies).toEqual([
+      {value: CONTACT_ID, domain: '.egghead.io', expired: false},
+      {value: '', domain: undefined, expired: true},
+    ])
+  })
+
+  test('is left alone when it is theirs, whatever Customer.io says', async () => {
+    for (const cio of [noProfile, tooSlow]) {
+      const {response, idCookies} = await visitAs(railsUser, cio, {
+        [CIO_IDENTIFIER_KEY]: CONTACT_ID,
+        [CIO_CUSTOMER_OBJECT_KEY]: JSON.stringify({...profile, id: OTHER_ID}),
+      })
+
+      expect(idCookies).toEqual([])
+      expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value).toBe('')
+    }
+  })
+
+  test('is not made up when there is none', async () => {
+    const {response, idCookies} = await visitAs(railsUser, noProfile, {})
+
+    expect(idCookies).toEqual([])
+    expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)).toBeUndefined()
+  })
+
+  test('is left alone when we only know them from their cookie', async () => {
+    const {idCookies} = await visitAs(railsUser, noProfile, {
+      [EGGHEAD_USER_COOKIE_KEY]: JSON.stringify({id: 42}),
+      [CIO_IDENTIFIER_KEY]: OTHER_ID,
+    })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(idCookies).toEqual([])
+  })
 })
 
 test('no customer serializes to nothing', () => {
