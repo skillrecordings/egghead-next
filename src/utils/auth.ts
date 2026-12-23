@@ -344,11 +344,14 @@ export default class Auth {
             cookie.set(CIO_IDENTIFIER_KEY, data.contact_id)
           }
           localStorage.setItem(USER_KEY, JSON.stringify(data))
-          cookie.set(EGGHEAD_USER_COOKIE_KEY, serializeUserCookie(data), {
-            domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
-            sameSite: 'lax',
-            secure: process.env.NODE_ENV === 'production',
-          })
+          const userCookie = serializeUserCookie(data)
+          if (userCookie) {
+            cookie.set(EGGHEAD_USER_COOKIE_KEY, userCookie, {
+              domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
+              sameSite: 'lax',
+              secure: process.env.NODE_ENV === 'production',
+            })
+          }
           resolve(data)
         })
         .catch((error) => {

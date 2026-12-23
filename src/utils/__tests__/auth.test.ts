@@ -195,6 +195,16 @@ describe('Auth.refreshUser', () => {
     expect(mockAnalytics.identify).toHaveBeenCalledWith(user)
   })
 
+  test('saves no cookie for a user without a usable id', async () => {
+    seedSession()
+    mockCookieStore.delete(EGGHEAD_USER_COOKIE_KEY)
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 'abc'}})
+
+    await new Auth().refreshUser()
+
+    expect(mockCookieStore.has(EGGHEAD_USER_COOKIE_KEY)).toBe(false)
+  })
+
   test('does not throw on an empty current-user payload', async () => {
     seedSession()
     mockHttp.get.mockResolvedValue({status: 200, data: {}})

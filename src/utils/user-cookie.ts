@@ -8,14 +8,18 @@
  * Before you add a field, make sure it has a small, fixed size and says nothing
  * personal. The browser has the full user in localStorage. This cookie isn't
  * signed, so don't use it to decide whose data to show.
+ *
+ * Null means there's nobody to save.
  */
 export const serializeUserCookie = (
   user?: Record<string, any> | null,
-): string | null =>
-  user
-    ? JSON.stringify({
-        id: Number(user.id),
-        is_pro: Boolean(user.is_pro),
-        is_instructor: Boolean(user.is_instructor),
-      })
-    : null
+): string | null => {
+  const id = Number(user?.id)
+  if (!user || !Number.isSafeInteger(id) || id <= 0) return null
+
+  return JSON.stringify({
+    id,
+    is_pro: user.is_pro === true,
+    is_instructor: user.is_instructor === true,
+  })
+}

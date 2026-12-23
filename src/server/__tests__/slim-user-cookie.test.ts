@@ -137,18 +137,26 @@ describe('a cookie saved before this change', () => {
 })
 
 test('it is the same size and shape whatever Rails sends', () => {
-  expect(serializeUserCookie({id: '42', is_pro: 'x'.repeat(5000)})).toBe(
+  expect(serializeUserCookie({...slim, id: '42', name: 'x'.repeat(5000)})).toBe(
     JSON.stringify(slim),
-  )
-  expect(serializeUserCookie({id: 42})).toBe(
-    JSON.stringify({id: 42, is_pro: false, is_instructor: false}),
   )
 })
 
-test('nobody has no cookie', () => {
-  expect(serializeUserCookie(null)).toBeNull()
-  expect(serializeUserCookie(undefined)).toBeNull()
-})
+test.each([{}, {is_pro: 'false', is_instructor: 'true'}, {is_pro: 1}])(
+  'only true makes someone a member or instructor: %p',
+  (flags) => {
+    expect(serializeUserCookie({id: 42, ...flags})).toBe(
+      JSON.stringify({id: 42, is_pro: false, is_instructor: false}),
+    )
+  },
+)
+
+test.each([null, undefined, {}, {id: 'abc'}, {id: null}, {id: 0}, {id: 1.5}])(
+  'someone without a real id has no cookie: %p',
+  (user) => {
+    expect(serializeUserCookie(user)).toBeNull()
+  },
+)
 
 test.each(['/pricing', '/q'])(
   'a logged-out visit to %s sets no cookie',
