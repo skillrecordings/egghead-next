@@ -4,6 +4,7 @@ import {
   EGGHEAD_USER_COOKIE_DAYS,
   EGGHEAD_USER_COOKIE_KEY,
 } from '../config'
+import {serializeUserCookie} from '../utils/user-cookie'
 
 const authCookieOptions = {
   domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
@@ -25,8 +26,9 @@ function expireCookie(
 }
 
 export function setUserCookie(res: NextResponse, user: any) {
-  if (user) {
-    res.cookies.set(EGGHEAD_USER_COOKIE_KEY, JSON.stringify(user), {
+  const value = serializeUserCookie(user)
+  if (value) {
+    res.cookies.set(EGGHEAD_USER_COOKIE_KEY, value, {
       maxAge: EGGHEAD_USER_COOKIE_DAYS * 24 * 60 * 60, // in seconds
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',

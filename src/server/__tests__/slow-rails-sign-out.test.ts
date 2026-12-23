@@ -24,6 +24,8 @@ jest.mock('@upstash/ratelimit', () => ({
 }))
 
 const member = {id: 42, email: 'member@example.com', is_pro: true}
+// What the user cookie keeps of them.
+const saved = {id: 42, is_pro: true, is_instructor: false}
 const realFetch = global.fetch
 const fetchMock = jest.fn()
 
@@ -233,7 +235,7 @@ describe('when Rails answers', () => {
 
     expect(
       JSON.parse(response.cookies.get(EGGHEAD_USER_COOKIE_KEY)!.value),
-    ).toEqual(member)
+    ).toEqual(saved)
     expect(response.cookies.get(ACCESS_TOKEN_KEY)).toBeUndefined()
     expect(response.headers.get('x-middleware-rewrite')).toContain(
       '/user/membership',
@@ -255,7 +257,7 @@ describe('when Rails answers', () => {
 
     expect(
       JSON.parse(response.cookies.get(EGGHEAD_USER_COOKIE_KEY)!.value),
-    ).toEqual(member)
+    ).toEqual(saved)
   })
 
   test.each(['/lessons/some-lesson', '/courses/some-course'])(
@@ -269,7 +271,7 @@ describe('when Rails answers', () => {
   )
 
   test("a usable user cookie means we don't ask Rails", async () => {
-    const response = await visit(JSON.stringify(member))
+    const response = await visit(JSON.stringify(saved))
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(response.headers.get('set-cookie')).toBeNull()
