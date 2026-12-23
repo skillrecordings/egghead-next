@@ -5,7 +5,7 @@
  * profile's email and location never reach a cookie. These run the real
  * middleware, and loadCio directly, with only the network faked.
  */
-import {NextRequest} from 'next/server'
+import {NextRequest, NextResponse} from 'next/server'
 import {
   ACCESS_TOKEN_KEY,
   CIO_CUSTOMER_OBJECT_KEY,
@@ -540,4 +540,23 @@ describe("a cio_id that isn't the person Rails confirms", () => {
 test('no customer serializes to nothing', () => {
   expect(serializeCustomerCookie(null)).toBeNull()
   expect(serializeCustomerCookie(undefined)).toBeNull()
+})
+
+test('a refused login takes any customer loaded for it with it', () => {
+  const res = setCookiesForResponse(
+    NextResponse.next(),
+    new NextRequest('https://egghead.io/pricing', {
+      headers: {cookie: `cio_id=${CONTACT_ID}; cio_customer=x`},
+    }),
+    null,
+    profile,
+    true,
+  )
+
+  const lines = setCookies(res)
+  expect(lines.filter((line) => line.startsWith('cio_id=;'))).toHaveLength(2)
+  expect(
+    lines.filter((line) => line.startsWith('cio_customer=;')),
+  ).toHaveLength(1)
+  expect(lines.join()).not.toContain(CONTACT_ID)
 })

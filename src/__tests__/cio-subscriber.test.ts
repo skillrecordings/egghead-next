@@ -106,10 +106,11 @@ describe('/api/cio-subscriber', () => {
     expect(mockPut).not.toHaveBeenCalled()
   })
 
-  test('the _cioid cookie is also id-only', async () => {
+  test("Customer.io's own _cioid cookie isn't an id to us", async () => {
     const res = await call(`_cioid=${victim.id}`)
 
-    expect(res.body).toEqual({id: victim.id})
+    expect(res.statusCode).toBe(200)
+    expect(res.json).not.toHaveBeenCalled()
     expect(mockCioGet).not.toHaveBeenCalled()
   })
 
@@ -200,11 +201,22 @@ describe('/api/cio-subscriber', () => {
     expect(logged).not.toContain(me.email)
     expect(logged).not.toContain(victim.email)
   })
-})
 
-test('the id from an email link wins over the last one Customer.io saw', async () => {
-  const res = await call('_cioid=last-person; cio_id=from-the-link')
+  test('the id from an email link wins over the last one Customer.io saw', async () => {
+    const res = await call('_cioid=last-person; cio_id=from-the-link')
 
-  expect(res.body).toEqual({id: 'from-the-link'})
-  expect(res.headers['Cache-Control']).toBe('private, no-store')
+    expect(res.body).toEqual({id: 'from-the-link'})
+  })
+
+  test.each([
+    ['the cookie only', 'cio_id=someone'],
+    ['a login', `${ACCESS_TOKEN_KEY}=good-token`],
+  ])('an answer for %s is only reused with the same cookies', async (_n, c) => {
+    const res = await call(c)
+
+    expect(res.headers).toMatchObject({
+      'Cache-Control': 'private, max-age=60',
+      Vary: 'Cookie',
+    })
+  })
 })

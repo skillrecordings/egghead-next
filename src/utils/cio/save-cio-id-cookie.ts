@@ -1,16 +1,22 @@
 import cookie from '../cookies'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
-// Where Customer.io's own script keeps the id it last identified.
+// Where Customer.io's own script keeps the id it last identified, and the one
+// it makes up for a visitor it doesn't know.
 const TRACKER_ID_KEY = '_cioid'
+const TRACKER_ANONYMOUS_ID_KEY = '_cioanonid'
 
 // An email link opened in this page load has said who's here.
 let isFromLink = false
 
-const domainCookie = () => ({
-  domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
-  path: '/',
-})
+// A browser keeps one with a domain and one without as two cookies.
+function removeBoth(name: string) {
+  cookie.remove(name, {
+    domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
+    path: '/',
+  })
+  cookie.remove(name, {path: '/'})
+}
 
 function resetTracker() {
   try {
@@ -20,7 +26,8 @@ function resetTracker() {
     // Tracking must never get in the way of signing out.
   }
   // The page may be gone before the script gets to it.
-  cookie.remove(TRACKER_ID_KEY, domainCookie())
+  removeBoth(TRACKER_ID_KEY)
+  removeBoth(TRACKER_ANONYMOUS_ID_KEY)
 }
 
 /**
@@ -32,12 +39,11 @@ function resetTracker() {
  */
 export default function saveCioIdCookie(id?: string | null) {
   isFromLink = false
-  cookie.remove(CIO_IDENTIFIER_KEY, domainCookie())
+  removeBoth(CIO_IDENTIFIER_KEY)
 
   if (id) {
     cookie.set(CIO_IDENTIFIER_KEY, id, {sameSite: 'lax'})
   } else {
-    cookie.remove(CIO_IDENTIFIER_KEY, {path: '/'})
     resetTracker()
   }
 }
@@ -53,9 +59,10 @@ export function saveCioIdFromLink(id: string) {
  * its id, because pages like /unsubscribed need it.
  */
 export function forgetEndedSessionCioId() {
-  if (isFromLink) {
-    resetTracker()
-  } else {
+  if (!isFromLink) {
     saveCioIdCookie(null)
+  } else if (cookie.get(TRACKER_ID_KEY) !== cookie.get(CIO_IDENTIFIER_KEY)) {
+    // No reset: the script may be about to identify the person in the link.
+    removeBoth(TRACKER_ID_KEY)
   }
 }

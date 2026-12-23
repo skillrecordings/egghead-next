@@ -102,6 +102,9 @@ export function setCookiesForResponse(
   const currentCioObjectCookie = req.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value
   const currentUserCookie = req.cookies.get(EGGHEAD_USER_COOKIE_KEY)?.value
 
+  // Rails refused this login, so anything loaded for it goes.
+  if (shouldClearAccessToken) customer = null
+
   if (customer) {
     try {
       const nextCustomerId = customer?.id ? String(customer.id) : null
