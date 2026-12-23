@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 import * as React from 'react'
-import {act, render, screen} from '@testing-library/react'
-import {CioProvider, cioIdentify} from '@/hooks/use-cio'
+import {act, render, renderHook, screen} from '@testing-library/react'
+import useCio, {CioProvider, cioIdentify} from '@/hooks/use-cio'
+import {useEmailPreference} from '@/hooks/use-email-preference'
 import Confirmed, {
   getServerSideProps as confirmedProps,
 } from '@/pages/confirmed'
@@ -122,6 +123,14 @@ describe('/unsubscribed, who it acts on', () => {
     },
   )
 
+  test('an address with a line break is still masked', async () => {
+    const email = 'jane\ndoe@example.com'
+    mockGet.mockResolvedValue({data: {...login, attributes: {email}}})
+    await unsubscribe()
+
+    expect(text()).toContain('This was for j•••@example.com, the account')
+  })
+
   test('a Kit link works as it did, cookie included', async () => {
     mockGet.mockResolvedValue({data: cookieOnly})
     await unsubscribe({from: 'thursday', ck_subscriber_id: '1'})
@@ -190,6 +199,42 @@ describe('/unsubscribed only claims what it did', () => {
 
     expect(text()).toContain(FAILED)
   })
+
+  test('and says it worked if the save gets there after that', async () => {
+    jest.useFakeTimers()
+    let answer: (response: unknown) => void = () => {}
+    mockPost.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await unsubscribe({cio_id: 'co_link'})
+    await act(() => jest.advanceTimersByTimeAsync(8000))
+    expect(text()).toContain(FAILED)
+
+    answer({data: {saved: true}})
+    await settle()
+
+    expect(text()).toContain(DONE)
+    expect(text()).not.toContain(FAILED)
+  })
+
+  test("an answer about somebody else doesn't count", async () => {
+    const answers: Record<string, (response: unknown) => void> = {}
+    mockPost.mockImplementation(
+      (url: string) =>
+        new Promise((resolve) => (answers[url.split('/').pop()!] = resolve)),
+    )
+    const {result, rerender} = renderHook(
+      ({id}) => useEmailPreference(id, 'all', true),
+      {initialProps: {id: 'co_first'}},
+    )
+    rerender({id: 'co_second'})
+
+    answers.co_first({data: {saved: true}})
+    await settle()
+    expect(result.current.saved).toBeUndefined()
+
+    answers.co_second({data: {saved: false}})
+    await settle()
+    expect(result.current.saved).toBe(false)
+  })
 })
 
 describe('/confirmed', () => {
@@ -222,8 +267,20 @@ describe('/confirmed', () => {
     expect(text()).not.toContain(CONFIRMED)
   })
 
-  test('says so when the lookup hangs', async () => {
+  test('says so when the lookup fails, and not to log in', async () => {
+    mockGet.mockRejectedValue(new Error('timeout of 7000ms exceeded'))
+    await resubscribe()
+
+    expect(text()).toContain(COULD_NOT)
+    expect(text()).not.toContain('Log in')
+  })
+
+  test.each(['lookup', 'save'])('says so when the %s hangs', async (hangs) => {
     jest.useFakeTimers()
+    if (hangs === 'save') {
+      mockGet.mockResolvedValue({data: login})
+      mockPost.mockImplementation(never)
+    }
     await resubscribe()
     expect(text()).toBe('Re-subscribing…')
 
@@ -248,8 +305,34 @@ test('the shared cioIdentify still rejects', async () => {
   await expect(cioIdentify('co_someone', {})).rejects.toBe(refused)
 })
 
-test('the lookup itself gives up, so nothing waits forever', async () => {
+test("a refusal is no trouble for a caller that doesn't wait", async () => {
+  const unhandled = jest.fn()
+  process.on('unhandledRejection', unhandled)
+  mockGet.mockResolvedValue({data: cookieOnly})
+  mockPost.mockImplementation(() => Promise.reject(new Error('502')))
+  const Theme = () => {
+    const {cioIdentify} = useCio()
+    return (
+      <button onClick={() => cioIdentify('co_x', {theme_preference: 'dark'})} />
+    )
+  }
+  render(
+    <CioProvider>
+      <Theme />
+    </CioProvider>,
+  )
+  await settle()
+  screen.getByRole('button').click()
+  // Node reports one only once its queues are empty.
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  process.off('unhandledRejection', unhandled)
+
+  expect(saves()).toEqual([['co_x', {theme_preference: 'dark'}]])
+  expect(unhandled).not.toHaveBeenCalled()
+})
+
+test('the lookup gives up before the pages do', async () => {
   await unsubscribe()
 
-  expect(mockGet).toHaveBeenCalledWith('/api/cio-subscriber', {timeout: 10000})
+  expect(mockGet).toHaveBeenCalledWith('/api/cio-subscriber', {timeout: 7000})
 })

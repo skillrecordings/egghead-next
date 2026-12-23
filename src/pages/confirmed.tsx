@@ -25,7 +25,7 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
 const Confirmed: React.FunctionComponent<
   React.PropsWithChildren<{to: string}>
 > = ({to}) => {
-  const {subscriber, loadingSubscriber} = useCio()
+  const {subscriber, loadingSubscriber, lookupFailed} = useCio()
   // /api/cio-subscriber only includes attributes for the logged-in owner of the
   // contact, the same check /api/cio/identify uses to allow re-subscribing.
   const canResubscribe = Boolean(subscriber?.attributes)
@@ -37,13 +37,13 @@ const Confirmed: React.FunctionComponent<
   )
 
   const isWaiting = loadingSubscriber || (canResubscribe && saved === undefined)
-  if (saved === false || (isWaiting && gaveUp)) {
+  if (saved === false || lookupFailed || (isWaiting && gaveUp)) {
     return (
       <EmailConfirmation>
         <h1>We couldn't re-subscribe you.</h1>
         <p>
           Email <a href="mailto:support@egghead.io">support@egghead.io</a> from
-          the address you want our emails at, and we'll put you back on the
+          the address you want our emails sent to, and we'll put you back on the
           list.
         </p>
       </EmailConfirmation>

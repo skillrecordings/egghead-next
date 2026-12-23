@@ -299,6 +299,19 @@ describe('/api/cio/identify/[id]', () => {
     expect(res.body).toEqual({id: 'someone-id', saved: false})
   })
 
+  test('nor to one kind of email', async () => {
+    mockEggGet.mockResolvedValue({data: {contact_id: 'my-own-id'}})
+
+    const res = await call(
+      'someone-id',
+      {unsubscribed_from_newsletter: false},
+      {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
+    )
+
+    expect(putBody()).toEqual({_update: true})
+    expect(res.body).toEqual({id: 'someone-id', saved: false})
+  })
+
   test('checks token ownership once for re-subscribe and email', async () => {
     mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
 

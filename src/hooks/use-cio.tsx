@@ -5,13 +5,18 @@ import {get, isEmpty} from 'lodash'
 import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
-// Longer than the slowest answer worth waiting for, so nothing waits forever.
-const SUBSCRIBER_TIMEOUT_MS = 10000
+// Before `useEmailPreference` gives up, so those pages hear the lookup failed.
+const SUBSCRIBER_TIMEOUT_MS = 7000
 
 export const cioIdentify = async (id: string, options?: any) => {
   if (id) {
     return await axios.post(`/api/cio/identify/${id}`, options)
   }
+}
+
+// For the callers that don't wait: they have nothing to do about a failure.
+const identifyQuietly = (id: string, options?: any) => {
+  cioIdentify(id, options).catch(() => {})
 }
 
 // Cookie-only visitors get `{id}` back; attributes, email included, are only
@@ -25,14 +30,20 @@ export type CIOSubscriber = {
 export const CioContext = React.createContext<{
   subscriber?: CIOSubscriber
   loadingSubscriber: boolean
+  lookupFailed: boolean
   cioIdentify: (id: string, options?: any) => void
-}>({loadingSubscriber: true, cioIdentify})
+}>({
+  loadingSubscriber: true,
+  lookupFailed: false,
+  cioIdentify: identifyQuietly,
+})
 
 export const CioProvider: React.FunctionComponent<
   React.PropsWithChildren<unknown>
 > = ({children}) => {
   const [subscriber, setSubscriber] = React.useState<CIOSubscriber>()
   const [loadingSubscriber, setLoadingSubscriber] = React.useState(true)
+  const [lookupFailed, setLookupFailed] = React.useState(false)
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const queryParams = queryString.parse(window.location.search)
@@ -58,9 +69,9 @@ export const CioProvider: React.FunctionComponent<
       .get(`/api/cio-subscriber`, {timeout: SUBSCRIBER_TIMEOUT_MS})
       .then(({data}) => {
         setSubscriber(data)
-        cioIdentify(data.id).catch(() => {})
+        identifyQuietly(data.id)
       })
-      .catch(() => {})
+      .catch(() => setLookupFailed(true))
       .finally(() => setLoadingSubscriber(false))
   }, [])
 
@@ -69,7 +80,8 @@ export const CioProvider: React.FunctionComponent<
       value={{
         subscriber,
         loadingSubscriber,
-        cioIdentify: React.useCallback(cioIdentify, []),
+        lookupFailed,
+        cioIdentify: identifyQuietly,
       }}
     >
       {children}

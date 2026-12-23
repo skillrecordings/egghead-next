@@ -31,7 +31,7 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
 // Nothing at all for what doesn't look like an address, so it never shows whole.
 const maskEmail = (email: unknown) =>
   typeof email === 'string' && email.indexOf('@') > 0
-    ? email.replace(/^(.).*(?=@)/, '$1•••')
+    ? email.replace(/^([\s\S])[\s\S]*(?=@)/, '$1•••')
     : undefined
 
 const Support = () => (
