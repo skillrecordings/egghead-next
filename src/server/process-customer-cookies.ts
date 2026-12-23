@@ -14,6 +14,7 @@ import {
   setCustomerCookie,
 } from './customer-io-cookies'
 import {loadCio} from '../lib/customer'
+import {serializeUserCookie} from '../utils/user-cookie'
 import {
   clearAccessTokenCookie,
   clearUserCookie,
@@ -32,11 +33,6 @@ const sameCookieValue = (
   } catch {
     return false
   }
-}
-
-const serializeUserCookie = (user: any) => {
-  if (!user) return null
-  return JSON.stringify(user)
 }
 
 export async function getCookiesForRequest(req: NextRequest) {

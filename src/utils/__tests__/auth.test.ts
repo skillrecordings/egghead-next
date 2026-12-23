@@ -175,6 +175,9 @@ describe('Auth.refreshUser', () => {
       email: 'learner@example.com',
       contact_id: 'cio_123',
       name: 'Learner',
+      is_pro: true,
+      is_instructor: false,
+      purchased: [{id: 1, title: 'A Course'}],
     }
     mockHttp.get.mockResolvedValue({status: 200, data: user})
 
@@ -183,9 +186,12 @@ describe('Auth.refreshUser', () => {
 
     expect(result).toEqual(user)
     expect(localStorage.getItem(USER_KEY)).toBe(JSON.stringify(user))
-    expect(mockCookieStore.get(EGGHEAD_USER_COOKIE_KEY)).toBe(
-      JSON.stringify(user),
-    )
+    // The browser keeps the whole user. The cookie only has room for a few fields.
+    expect(JSON.parse(mockCookieStore.get(EGGHEAD_USER_COOKIE_KEY)!)).toEqual({
+      id: 42,
+      is_pro: true,
+      is_instructor: false,
+    })
     // js-cookie counts in days.
     expect(cookie.set).toHaveBeenCalledWith(
       EGGHEAD_USER_COOKIE_KEY,
@@ -194,6 +200,16 @@ describe('Auth.refreshUser', () => {
     )
     expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('cio_123')
     expect(mockAnalytics.identify).toHaveBeenCalledWith(user)
+  })
+
+  test('saves no cookie for a user without a usable id', async () => {
+    seedSession()
+    mockCookieStore.delete(EGGHEAD_USER_COOKIE_KEY)
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 'abc'}})
+
+    await new Auth().refreshUser()
+
+    expect(mockCookieStore.has(EGGHEAD_USER_COOKIE_KEY)).toBe(false)
   })
 
   test('does not throw on an empty current-user payload', async () => {
