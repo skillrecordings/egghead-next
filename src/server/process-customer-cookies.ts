@@ -148,12 +148,14 @@ export function setCookiesForResponse(
     res.headers.set('Cache-Control', 'private, no-store')
   }
 
-  // Rails just said who this is, and the cookie is somebody else's: the last
-  // person to use this browser, say. This stays last: see the second function.
+  // Rails just ended this login, or said who this is and the cookie is somebody
+  // else's: the last person to use this browser, say. This stays last: see the
+  // second function.
   if (
-    isUserFromRails &&
     currentCioIdCookie &&
-    !sameCookieValue(currentCioIdCookie, user?.contact_id ?? null)
+    (shouldClearAccessToken ||
+      (isUserFromRails &&
+        !sameCookieValue(currentCioIdCookie, user?.contact_id ?? null)))
   ) {
     if (!customer?.id) clearCustomerIdCookie(res)
     clearBrowserCustomerIdCookie(res)

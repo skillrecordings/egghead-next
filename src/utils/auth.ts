@@ -3,7 +3,9 @@ import analytics from '@/utils/analytics'
 import axios from 'axios'
 import get from 'lodash/get'
 import cookie from './cookies'
-import saveCioIdCookie from './cio/save-cio-id-cookie'
+import saveCioIdCookie, {
+  forgetEndedSessionCioId,
+} from './cio/save-cio-id-cookie'
 import * as serverCookie from 'cookie'
 import getAccessTokenFromCookie from './get-access-token-from-cookie'
 import {logEvent} from './structured-log'
@@ -239,7 +241,8 @@ export default class Auth {
             resolve(user)
           },
           (error) => {
-            this.logout().then(() => reject(error))
+            // Not `logout`: they may never have been signed in.
+            this.clearLocalStorage().then(() => reject(error))
           },
         )
       }
@@ -249,6 +252,14 @@ export default class Auth {
   clearLocalStorage() {
     return new Promise((resolve, reject) => {
       const removeLocalStorage = () => {
+        // Someone who was never signed in keeps the id an email link gave them.
+        const hadSession =
+          cookie.get(ACCESS_TOKEN_KEY) ||
+          cookie.get(EGGHEAD_USER_COOKIE_KEY) ||
+          (typeof localStorage !== 'undefined' &&
+            localStorage.getItem(USER_KEY))
+        if (hadSession) forgetEndedSessionCioId()
+
         // IMPORTANT: path must match what was used in cookie.set (defaults to '/')
         // Without matching path AND domain, js-cookie silently fails to remove
         cookie.remove(ACCESS_TOKEN_KEY, {
