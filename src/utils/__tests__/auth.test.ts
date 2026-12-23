@@ -6,6 +6,7 @@ import Auth, {
 } from '../auth'
 import analytics from '@/utils/analytics'
 import {CIO_IDENTIFIER_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
+import cookie from '../cookies'
 
 jest.mock('axios', () => {
   const mockHttp = {
@@ -191,6 +192,12 @@ describe('Auth.refreshUser', () => {
       is_pro: true,
       is_instructor: false,
     })
+    // js-cookie counts in days.
+    expect(cookie.set).toHaveBeenCalledWith(
+      EGGHEAD_USER_COOKIE_KEY,
+      expect.any(String),
+      expect.objectContaining({expires: 2}),
+    )
     expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('cio_123')
     expect(mockAnalytics.identify).toHaveBeenCalledWith(user)
   })

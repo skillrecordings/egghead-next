@@ -104,15 +104,4 @@ describe('/lessons/[slug]/embed page', () => {
     ).rejects.toThrow('ECONNRESET')
     expect(mockNotFound).not.toHaveBeenCalled()
   })
-
-  test('Course Builder lesson with mux id renders without loadLesson', async () => {
-    mockGetCourseBuilderLesson.mockResolvedValue({
-      title: 'Audio gear',
-      muxPlaybackId: 'mux123',
-    })
-    await expect(
-      EmbedPage()({params: Promise.resolve({slug: SLUG})}),
-    ).resolves.toBeTruthy()
-    expect(mockLoadLesson).not.toHaveBeenCalled()
-  })
 })

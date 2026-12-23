@@ -4,8 +4,6 @@ import Hero from '@/components/workshop/claude-code/Hero'
 import InstructorTerminal from '@/components/workshop/claude-code/instructor-terminal'
 import SignUpForm from '@/components/workshop/claude-code/SignUpForm'
 import type {SignUpFormRef} from '@/components/workshop/claude-code/Hero'
-import type {GetServerSideProps} from 'next'
-import {withSSRLogging} from '@/lib/logging'
 import {useRef, useEffect, useState} from 'react'
 import {NextSeo} from 'next-seo'
 import ActiveSale from '@/components/workshop/claude-code/active-sale'
@@ -296,9 +294,5 @@ WorkshopPage.getLayout = (Page: any, pageProps: any) => {
     </Layout>
   )
 }
-
-export const getServerSideProps: GetServerSideProps = withSSRLogging(
-  async () => ({props: {}}),
-)
 
 export default WorkshopPage

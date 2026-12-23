@@ -9,6 +9,7 @@ import {logEvent} from './structured-log'
 import {serializeUserCookie} from './user-cookie'
 import {
   ACCESS_TOKEN_KEY as CONFIG_ACCESS_TOKEN,
+  EGGHEAD_USER_COOKIE_DAYS,
   EGGHEAD_USER_COOKIE_KEY,
   CIO_IDENTIFIER_KEY,
 } from '../config'
@@ -347,6 +348,7 @@ export default class Auth {
           const userCookie = serializeUserCookie(data)
           if (userCookie) {
             cookie.set(EGGHEAD_USER_COOKIE_KEY, userCookie, {
+              expires: EGGHEAD_USER_COOKIE_DAYS,
               domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
               sameSite: 'lax',
               secure: process.env.NODE_ENV === 'production',

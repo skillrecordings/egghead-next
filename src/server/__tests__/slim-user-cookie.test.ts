@@ -151,6 +151,11 @@ test.each([{}, {is_pro: 'false', is_instructor: 'true'}, {is_pro: 1}])(
   },
 )
 
+test('a member who is also an instructor keeps both', () => {
+  const both = {id: 42, is_pro: true, is_instructor: true}
+  expect(serializeUserCookie(both)).toBe(JSON.stringify(both))
+})
+
 test.each([null, undefined, {}, {id: 'abc'}, {id: null}, {id: 0}, {id: 1.5}])(
   'someone without a real id has no cookie: %p',
   (user) => {
