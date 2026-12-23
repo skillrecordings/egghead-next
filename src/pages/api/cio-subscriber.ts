@@ -48,10 +48,17 @@ async function fetchEggheadUser(token: any) {
   return current
 }
 
+// A minute saves asking Rails and Customer.io again on every page load. `Vary`
+// makes the browser ask again once a cookie changes, so an answer can't outlive
+// a sign-out and name the last person.
+function allowBriefReuse(res: NextApiResponse) {
+  res.setHeader('Cache-Control', 'private, max-age=60')
+  res.setHeader('Vary', 'Cookie')
+}
+
 // Subscriber data (email, attributes) is only ever returned for the logged-in
 // egghead user's own contact_id. The cio cookie is unsigned and can be set from
 // any `?cio_id=` link, so on its own it only echoes back the id for tracking.
-// Nothing is cached: a kept answer would outlive a sign-out and name the last person.
 async function fetchSubscriberForToken(
   eggheadToken: string,
   requestId: string | undefined,
@@ -191,7 +198,7 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
     }
 
     if (subscriber) {
-      res.setHeader('Cache-Control', 'private, no-store')
+      allowBriefReuse(res)
       if (isValidCioId(subscriber.id)) {
         const cioCookie = serverCookie.serialize(
           CIO_IDENTIFIER_KEY,
@@ -214,7 +221,7 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
     } else if (cioId && !optedOut) {
       // Cookie-only: echo the id so browser tracking keeps working. Never
       // look the cookie id up in Customer.io or return email/attributes.
-      res.setHeader('Cache-Control', 'private, no-store')
+      allowBriefReuse(res)
       logEvent('debug', 'cio_subscriber_success', {
         request_id: requestId,
         has_subscriber: false,

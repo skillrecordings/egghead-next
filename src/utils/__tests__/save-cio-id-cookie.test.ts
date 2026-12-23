@@ -19,9 +19,14 @@ const DOMAIN = process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN = '.egghead.io'
+  // Forgets the last test's email link.
+  saveCioIdCookie(null)
   document.cookie = 'cio_id=co_before; path=/; domain=.egghead.io; secure'
   document.cookie = 'cio_id=co_before; path=/; secure'
-  document.cookie = '_cioid=co_before; path=/; domain=.egghead.io'
+  for (const name of ['_cioid', '_cioanonid']) {
+    document.cookie = `${name}=co_before; path=/; domain=.egghead.io`
+    document.cookie = `${name}=co_before; path=/`
+  }
   document.cookie = 'other=1; path=/; secure'
   window._cio = {push: jest.fn()}
   expect(ids()).toEqual(['co_before', 'co_before'])
@@ -48,7 +53,7 @@ test("Customer.io's own script forgets them too", () => {
   saveCioIdCookie(null)
 
   expect(window._cio.push).toHaveBeenCalledWith(['reset'])
-  expect(document.cookie).not.toContain('_cioid')
+  expect(document.cookie).not.toContain('_cio')
 })
 
 test("and isn't reset for someone with an id", () => {
@@ -73,7 +78,7 @@ test.each([
   saveCioIdCookie(null)
 
   expect(ids()).toEqual([])
-  expect(document.cookie).not.toContain('_cioid')
+  expect(document.cookie).not.toContain('_cio')
 })
 
 describe('when a login ends by itself', () => {
@@ -90,6 +95,16 @@ describe('when a login ends by itself', () => {
 
     expect(ids()).toEqual(['co_link'])
     expect(document.cookie).not.toContain('_cioid')
+    expect(window._cio.push).not.toHaveBeenCalled()
+  })
+
+  test("and so does the script's, once it knows the person in the link", () => {
+    saveCioIdFromLink('co_link')
+    document.cookie = '_cioid=; path=/; max-age=0'
+    document.cookie = '_cioid=co_link; path=/; domain=.egghead.io'
+    forgetEndedSessionCioId()
+
+    expect(document.cookie).toContain('_cioid=co_link')
   })
 
   test('unless someone has signed in since', () => {

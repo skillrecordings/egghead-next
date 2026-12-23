@@ -7,6 +7,7 @@ import Auth, {
 import analytics from '@/utils/analytics'
 import {CIO_IDENTIFIER_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
 import cookie from '../cookies'
+import saveCioIdCookie, {saveCioIdFromLink} from '../cio/save-cio-id-cookie'
 
 jest.mock('axios', () => {
   const mockHttp = {
@@ -285,6 +286,8 @@ describe("the last person's cio_id on a shared browser", () => {
     localStorage.clear()
     process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN = 'egghead.io'
     seedSession()
+    // Forgets the last test's email link.
+    saveCioIdCookie(null)
     mockCookieStore.set(CIO_IDENTIFIER_KEY, 'cio_last_person')
   })
 
@@ -302,6 +305,43 @@ describe("the last person's cio_id on a shared browser", () => {
 
     expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
     expect(mockCookieStore.has(ACCESS_TOKEN_KEY)).toBe(false)
+  })
+
+  test('goes when they open an email link and then sign out', async () => {
+    saveCioIdFromLink('cio_last_person')
+    mockCookieStore.set('_cioid', 'cio_last_person')
+
+    await new Auth().logout()
+
+    expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
+    expect(mockCookieStore.has('_cioid')).toBe(false)
+  })
+
+  test("goes when somebody's sign-in link fails while they're signed in", async () => {
+    Object.assign(window, {
+      location: {
+        href: 'https://egghead.io/redirect#error=x',
+        pathname: '/redirect',
+        search: '',
+      },
+      history: {state: null, replaceState: jest.fn()},
+    })
+    Object.assign(global, {document: {title: ''}})
+    const auth = new Auth()
+    jest
+      .mocked(auth.eggheadAuth.token.getToken)
+      .mockRejectedValue(new Error('refused'))
+
+    await expect(auth.handleAuthentication()).rejects.toThrow('refused')
+
+    for (const name of [
+      CIO_IDENTIFIER_KEY,
+      ACCESS_TOKEN_KEY,
+      EGGHEAD_USER_COOKIE_KEY,
+    ]) {
+      expect(mockCookieStore.has(name)).toBe(false)
+    }
+    expect(localStorage.length).toBe(0)
   })
 
   test.each([401, 403])('goes when Rails answers %i', async (status) => {
