@@ -8,18 +8,25 @@ import {
 import {lookupUser} from '../lib/current-user'
 import {
   cioCustomerIsMember,
-  clearCustomerIdCookie,
   clearCustomerObjectCookie,
   serializeCustomerCookie,
   setCustomerCookie,
 } from './customer-io-cookies'
 import {loadCio} from '../lib/customer'
+import {logEvent} from '../utils/structured-log'
 import {serializeUserCookie} from '../utils/user-cookie'
 import {
   clearAccessTokenCookie,
   clearUserCookie,
   setUserCookie,
 } from './egghead-user-cookies'
+
+// Only the error's name: its message can quote the cookie.
+const logCookieError = (cookie: 'customer' | 'user', error: any) =>
+  logEvent('error', 'auth.set_cookie_failed', {
+    cookie,
+    error_name: error?.name,
+  })
 
 const sameCookieValue = (
   currentValue: string | undefined,
@@ -86,7 +93,6 @@ export function setCookiesForResponse(
   shouldClearAccessToken = false,
   isUserUnknown = false,
 ) {
-  const hasCioIdCookie = req.cookies.has(CIO_IDENTIFIER_KEY)
   const hasCioObjectCookie = req.cookies.has(CIO_CUSTOMER_OBJECT_KEY)
   const hasUserCookie = req.cookies.has(EGGHEAD_USER_COOKIE_KEY)
 
@@ -106,17 +112,14 @@ export function setCookiesForResponse(
         setCustomerCookie(res, customer)
       }
     } catch (e) {
-      clearCustomerIdCookie(res)
       clearCustomerObjectCookie(res)
-      console.error('error setting user cookie', e)
+      logCookieError('customer', e)
     }
-  } else {
+  } else if (hasCioObjectCookie) {
     // Old ones hold the whole profile, email and location included, so clear
-    // it for everyone.
-    if (hasCioObjectCookie) clearCustomerObjectCookie(res)
-    // A logged-out visitor's `cio_id` is set by the browser for client-side
-    // identify, so leave that one alone.
-    if (user && hasCioIdCookie) clearCustomerIdCookie(res)
+    // it for everyone. Not `cio_id`: the browser sets that for client-side
+    // identify, and having no customer here mostly means we didn't look.
+    clearCustomerObjectCookie(res)
   }
 
   if (user) {
@@ -127,7 +130,7 @@ export function setCookiesForResponse(
       }
     } catch (e) {
       clearUserCookie(res)
-      console.error('error setting user cookie', e)
+      logCookieError('user', e)
     }
   } else if (hasUserCookie && !isUserUnknown) {
     clearUserCookie(res)

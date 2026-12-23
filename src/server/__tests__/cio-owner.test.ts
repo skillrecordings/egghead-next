@@ -15,6 +15,8 @@ import {
 import {loadCio} from '@/lib/customer'
 import {logEvent} from '@/utils/structured-log'
 import {middleware} from '@/middleware'
+import {serializeCustomerCookie} from '@/server/customer-io-cookies'
+import {setCookiesForResponse} from '@/server/process-customer-cookies'
 
 jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
 jest.mock('@vercel/kv', () => ({kv: {}}))
@@ -209,7 +211,7 @@ describe('a cio_customer cookie from before, with the whole profile in it', () =
     expect(cioCalls()).toHaveLength(0)
   })
 
-  test('is cleared, along with cio_id, for someone signed in with no customer', async () => {
+  test('is cleared for someone signed in with no customer, who keeps their cio_id', async () => {
     const response = await visit('', {
       [ACCESS_TOKEN_KEY]: 'a-token',
       [EGGHEAD_USER_COOKIE_KEY]: JSON.stringify(railsUser),
@@ -217,7 +219,7 @@ describe('a cio_customer cookie from before, with the whole profile in it', () =
     })
 
     expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)?.value).toBe('')
-    expect(response.cookies.get(CIO_IDENTIFIER_KEY)?.value).toBe('')
+    expect(response.cookies.get(CIO_IDENTIFIER_KEY)).toBeUndefined()
     expect(cioCalls()).toHaveLength(0)
   })
 })
@@ -252,21 +254,146 @@ describe("loadCio only looks up an id shaped like one of Rails' own", () => {
   })
 })
 
-test("failures log the error's name, never the cookie or the id", async () => {
-  const consoleSpies = (['log', 'warn', 'error'] as const).map((method) =>
-    jest.spyOn(console, method).mockImplementation(() => {}),
+describe('a failure gives no customer, and never logs the cookie or the id', () => {
+  let consoleSpies: jest.SpyInstance[]
+
+  beforeEach(() => {
+    consoleSpies = (['log', 'warn', 'error'] as const).map((method) =>
+      jest.spyOn(console, method).mockImplementation(() => {}),
+    )
+  })
+
+  afterEach(() => {
+    const calls = consoleSpies.flatMap((spy) => spy.mock.calls)
+    consoleSpies.forEach((spy) => spy.mockRestore())
+    jest.useRealTimers()
+    expect(calls).toEqual([])
+  })
+
+  const logged = () => jest.mocked(logEvent).mock.calls
+
+  test('when the cookie is unreadable and the network is down', async () => {
+    fetchMock.mockRejectedValue(new TypeError(`no route to ${CONTACT_ID}`))
+
+    // Broken JSON, whose parse error quotes the cookie.
+    expect(await loadCio(CONTACT_ID, `${EMAIL} ${CONTACT_ID}`)).toBeNull()
+
+    expect(logged()).toEqual([
+      ['error', 'cio.customer_cookie_unreadable', {error_name: 'SyntaxError'}],
+      ['error', 'cio.customer_fetch_failed', {error_name: 'TypeError'}],
+    ])
+  })
+
+  test('when the body is not JSON', async () => {
+    fetchMock.mockResolvedValue(new Response(`<p>${CONTACT_ID}</p>`))
+
+    expect(await loadCio(CONTACT_ID)).toBeNull()
+
+    expect(logged()).toEqual([
+      ['error', 'cio.customer_fetch_failed', {error_name: 'SyntaxError'}],
+    ])
+  })
+
+  test.each<[number, unknown[]]>([
+    [404, []],
+    [401, [['error', 'cio.customer_fetch_failed', {status: 401}]]],
+    [500, [['error', 'cio.customer_fetch_failed', {status: 500}]]],
+  ])('when Customer.io answers %i', async (status, events) => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({errors: [{detail: CONTACT_ID}]}), {status}),
+    )
+
+    expect(await loadCio(CONTACT_ID)).toBeNull()
+
+    expect(logged()).toEqual(events)
+  })
+
+  const abort = (signal: AbortSignal | null | undefined, stop: () => void) =>
+    signal?.addEventListener('abort', stop)
+
+  test.each<[string, (url: string, init: RequestInit) => Promise<Response>]>([
+    [
+      'never answers',
+      (_url, {signal}) =>
+        new Promise((_resolve, reject) =>
+          abort(signal, () => reject(new Error(CONTACT_ID))),
+        ),
+    ],
+    [
+      'never finishes its body',
+      async (_url, {signal}) =>
+        new Response(
+          new ReadableStream({
+            start: (stream) =>
+              abort(signal, () => stream.error(new Error(CONTACT_ID))),
+          }),
+        ),
+    ],
+  ])('when Customer.io %s, after 400ms', async (_name, slow) => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation(slow)
+    const settled = jest.fn()
+
+    const lookup = loadCio(CONTACT_ID).then(settled)
+    await jest.advanceTimersByTimeAsync(399)
+    expect(settled).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(1)
+    await lookup
+
+    expect(settled).toHaveBeenCalledWith(null)
+    expect(logged()).toEqual([
+      ['warn', 'cio.customer_fetch_failed', {error_name: 'timeout'}],
+    ])
+  })
+
+  test('when a cookie cannot be set', async () => {
+    const set = jest.fn((_name: string, value: string, _options: any) => {
+      if (value) throw new TypeError(`bad cookie ${value}`)
+    })
+
+    setCookiesForResponse(
+      {cookies: {set}} as any,
+      new NextRequest('https://egghead.io/pricing'),
+      railsUser,
+      profile,
+    )
+
+    // Both are cleared instead.
+    const cleared = set.mock.calls.filter(([, value]) => value === '')
+    expect(cleared.map(([name]) => name)).toEqual([
+      CIO_CUSTOMER_OBJECT_KEY,
+      EGGHEAD_USER_COOKIE_KEY,
+    ])
+    expect(logged()).toEqual([
+      [
+        'error',
+        'auth.set_cookie_failed',
+        {cookie: 'customer', error_name: 'TypeError'},
+      ],
+      [
+        'error',
+        'auth.set_cookie_failed',
+        {cookie: 'user', error_name: 'TypeError'},
+      ],
+    ])
+  })
+})
+
+test('someone with no profile in Customer.io gets no customer cookie', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    isCioUrl(url)
+      ? new Response(JSON.stringify({errors: []}), {status: 404})
+      : railsKnowsThem(),
   )
-  fetchMock.mockRejectedValue(new TypeError(`no route to ${CONTACT_ID}`))
 
-  // Broken JSON, whose parse error quotes the cookie.
-  expect(await loadCio(CONTACT_ID, `${EMAIL} ${CONTACT_ID}`)).toBeNull()
+  const response = await visit('', {[ACCESS_TOKEN_KEY]: 'a-token'})
 
-  const consoleCalls = consoleSpies.flatMap((spy) => spy.mock.calls)
-  consoleSpies.forEach((spy) => spy.mockRestore())
+  expectOneLookupOf(CONTACT_ID)
+  expect(response.cookies.get(CIO_CUSTOMER_OBJECT_KEY)).toBeUndefined()
+  expect(response.cookies.get(CIO_IDENTIFIER_KEY)).toBeUndefined()
+})
 
-  expect(consoleCalls).toEqual([])
-  expect(jest.mocked(logEvent).mock.calls).toEqual([
-    ['error', 'cio.customer_cookie_unreadable', {error_name: 'SyntaxError'}],
-    ['error', 'cio.customer_fetch_failed', {error_name: 'TypeError'}],
-  ])
+test('no customer serializes to nothing', () => {
+  expect(serializeCustomerCookie(null)).toBeNull()
+  expect(serializeCustomerCookie(undefined)).toBeNull()
 })
