@@ -17,56 +17,55 @@ const CONTACT_GUID = /^co_[a-z0-9]{13}(?:[a-z0-9]{7})?$/
 const logFailure = (event: string, error: any) =>
   logEvent('error', event, {error_name: error?.name})
 
+/**
+ * @param timeout The amount of time to wait, body included. If Customer.io is
+ *                slower than this we show the page without it, because the
+ *                middleware has to answer within 1.5s.
+ */
 async function fetchCustomer(
   cioId: string,
   timeout: number = 400,
 ): Promise<CIOCustomer | null> {
   if (typeof cioId !== 'string' || !CONTACT_GUID.test(cioId)) return null
 
-  return new Promise(async (resolve, reject) => {
-    const cioApiPath = `/customers/${encodeURIComponent(cioId)}/attributes`
-    const headers = new Headers({
-      Authorization: `Bearer ${process.env.CUSTOMER_IO_APPLICATION_API_KEY}`,
-    })
+  const controller = new AbortController()
+  const id = setTimeout(() => controller.abort(), timeout)
 
-    let timedOut = false
+  try {
+    const response = await fetch(
+      `${CIO_BASE_URL}/customers/${encodeURIComponent(cioId)}/attributes`,
+      {
+        headers: new Headers({
+          Authorization: `Bearer ${process.env.CUSTOMER_IO_APPLICATION_API_KEY}`,
+        }),
+        signal: controller.signal,
+      },
+    )
 
-    // if CIO isn't responding in {timeout}s we want to fallback and show the page
-    // this is because of Vercel edge function limits that require a response
-    // to be returned in >=1.5s
+    // An error's body is JSON too, and it isn't a customer.
+    if (!response.ok) {
+      // Not everyone has a profile there.
+      if (response.status !== 404) {
+        logEvent('error', 'cio.customer_fetch_failed', {
+          status: response.status,
+        })
+      }
+      response.body?.cancel().catch(() => {})
+      return null
+    }
 
-    const id = setTimeout(() => {
-      timedOut = true
-      resolve(null)
-    }, timeout)
-
-    const url = `${CIO_BASE_URL}${cioApiPath}`
-
-    await fetch(url, {
-      headers,
-    })
-      .then((response) => {
-        try {
-          return response.json().then((customer: any) => {
-            if (!timedOut)
-              resolve(
-                (customer?.customer
-                  ? customer.customer
-                  : customer) as CIOCustomer,
-              )
-          })
-        } catch (error) {
-          if (!timedOut) resolve(null)
-        }
-      })
-      .catch((error) => {
-        logFailure('cio.customer_fetch_failed', error)
-        if (!timedOut) resolve(null)
-      })
-      .finally(() => {
-        clearTimeout(id)
-      })
-  })
+    const body: any = await response.json()
+    return body?.customer ?? body
+  } catch (error) {
+    if (controller.signal.aborted) {
+      logEvent('warn', 'cio.customer_fetch_failed', {error_name: 'timeout'})
+    } else {
+      logFailure('cio.customer_fetch_failed', error)
+    }
+    return null
+  } finally {
+    clearTimeout(id)
+  }
 }
 
 /**
@@ -101,11 +100,5 @@ export const loadCio = async (
     logFailure('cio.customer_cookie_unreadable', error)
   }
 
-  try {
-    return await fetchCustomer(cioId)
-  } catch (error) {
-    logFailure('cio.customer_load_failed', error)
-  }
-
-  return null
+  return fetchCustomer(cioId)
 }
