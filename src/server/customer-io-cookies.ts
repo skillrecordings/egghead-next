@@ -26,6 +26,29 @@ export const getCioIdentifierCookieOptions = () => {
   return buildCookieOptions(YEAR_COOKIE_MAX_AGE_SECONDS, 'lax')
 }
 
+/** Ours, with the domain `setCustomerCookie` gives it. */
+export function clearCustomerIdCookie(res: NextResponse) {
+  res.cookies.set(CIO_COOKIE_KEY, '', {
+    ...getCioIdentifierCookieOptions(),
+    maxAge: 0,
+    expires: new Date(0),
+  })
+}
+
+/**
+ * The one the browser set, which has no domain. `res.cookies` holds one cookie
+ * per name and rewrites the headers each time it's used, so this has to come
+ * after everything else.
+ */
+export function clearBrowserCustomerIdCookie(res: NextResponse) {
+  res.headers.append(
+    'set-cookie',
+    `${CIO_COOKIE_KEY}=; Path=/; Max-Age=0; Expires=${new Date(
+      0,
+    ).toUTCString()}`,
+  )
+}
+
 export function clearCustomerObjectCookie(res: NextResponse) {
   // A browser only drops a cookie if the domain matches the one it was set
   // with, so use the same options as `setCustomerCookie`.

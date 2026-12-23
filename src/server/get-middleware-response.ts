@@ -49,6 +49,7 @@ export async function getMiddlewareResponse(req: NextRequest) {
     isLoggedInMember,
     shouldClearAccessToken,
     isUserUnknown,
+    isUserFromRails,
   } = await getCookiesForRequest(req)
 
   if (req.nextUrl.pathname.startsWith(PRICING_PAGE_PATH)) {
@@ -93,6 +94,7 @@ export async function getMiddlewareResponse(req: NextRequest) {
     customer,
     shouldClearAccessToken,
     isUserUnknown,
+    isUserFromRails,
   )
 
   return response

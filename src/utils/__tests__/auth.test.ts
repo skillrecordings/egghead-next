@@ -278,6 +278,41 @@ describe('Auth.refreshUser', () => {
   })
 })
 
+describe("the last person's cio_id on a shared browser", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockCookieStore.clear()
+    localStorage.clear()
+    process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN = 'egghead.io'
+    seedSession()
+    mockCookieStore.set(CIO_IDENTIFIER_KEY, 'cio_last_person')
+  })
+
+  test('goes when someone with no contact id signs in', async () => {
+    const user = {id: 42, contact_id: null}
+    mockHttp.get.mockResolvedValue({status: 200, data: user})
+
+    await expect(new Auth().refreshUser()).resolves.toEqual(user)
+
+    expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
+  })
+
+  test('goes when they sign out', async () => {
+    await new Auth().logout()
+
+    expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
+    expect(mockCookieStore.has(ACCESS_TOKEN_KEY)).toBe(false)
+  })
+
+  test("stays when we can't reach Rails", async () => {
+    mockHttp.get.mockRejectedValue(new Error('Network Error'))
+
+    await expect(new Auth().refreshUser()).resolves.toBeNull()
+
+    expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('cio_last_person')
+  })
+})
+
 describe('Auth.setSession cookie readback', () => {
   const sendBeacon = jest.fn((_url: string, _body: string) => true)
 
