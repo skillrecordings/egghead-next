@@ -18,12 +18,20 @@ function removeBoth(name: string) {
   cookie.remove(name, {path: '/'})
 }
 
+function decoded(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 // `cookie.get` only sees the first.
 const copiesOf = (name: string) =>
   document.cookie
     .split('; ')
     .filter((pair) => pair.startsWith(`${name}=`))
-    .map((pair) => decodeURIComponent(pair.slice(name.length + 1)))
+    .map((pair) => decoded(pair.slice(name.length + 1)))
 
 function resetTracker() {
   try {

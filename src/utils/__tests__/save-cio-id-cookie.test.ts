@@ -111,6 +111,16 @@ describe('when a login ends by itself', () => {
     saveCioIdFromLink('co_link')
     document.cookie = '_cioid=co_link; path=/; domain=.egghead.io' // read first
     document.cookie = '_cioid=co_before; path=/'
+    expect(document.cookie).toMatch(/_cioid=co_link;.*_cioid=co_before/)
+    forgetEndedSessionCioId()
+
+    expect(document.cookie).not.toContain('_cioid')
+    expect(ids()).toEqual(['co_link'])
+  })
+
+  test("or if it can't be read", () => {
+    saveCioIdFromLink('co_link')
+    document.cookie = '_cioid=%E0%A4%A; path=/'
     forgetEndedSessionCioId()
 
     expect(document.cookie).not.toContain('_cioid')

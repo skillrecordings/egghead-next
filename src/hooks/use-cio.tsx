@@ -5,13 +5,12 @@ import {get, isEmpty} from 'lodash'
 import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
+// Longer than the slowest answer worth waiting for, so nothing waits forever.
+const SUBSCRIBER_TIMEOUT_MS = 10000
+
 export const cioIdentify = async (id: string, options?: any) => {
   if (id) {
-    // Most callers don't wait for the answer, so a refusal isn't an error here.
-    // The answer's `saved` says whether it worked.
-    return await axios.post(`/api/cio/identify/${id}`, options, {
-      validateStatus: () => true,
-    })
+    return await axios.post(`/api/cio/identify/${id}`, options)
   }
 }
 
@@ -26,7 +25,7 @@ export type CIOSubscriber = {
 export const CioContext = React.createContext<{
   subscriber?: CIOSubscriber
   loadingSubscriber: boolean
-  cioIdentify: (id: string, options?: any) => Promise<any>
+  cioIdentify: (id: string, options?: any) => void
 }>({loadingSubscriber: true, cioIdentify})
 
 export const CioProvider: React.FunctionComponent<
@@ -56,10 +55,10 @@ export const CioProvider: React.FunctionComponent<
     }
 
     axios
-      .get(`/api/cio-subscriber`)
+      .get(`/api/cio-subscriber`, {timeout: SUBSCRIBER_TIMEOUT_MS})
       .then(({data}) => {
         setSubscriber(data)
-        cioIdentify(data.id)
+        cioIdentify(data.id).catch(() => {})
       })
       .catch(() => {})
       .finally(() => setLoadingSubscriber(false))

@@ -178,6 +178,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           cio_id: id,
           keys: resubscribeKeys,
         })
+        dropped.push(...resubscribeKeys)
       }
 
       if (typeof attributes.email === 'string') {
@@ -188,6 +189,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         )
         if (!allowed) {
           delete attributes.email
+          dropped.push('email')
           logEvent('warn', 'cio_identify_email_rejected', {cio_id: id, reason})
         }
       }
@@ -215,17 +217,20 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           },
         )
 
-      const cioCookie = serverCookie.serialize(CIO_IDENTIFIER_KEY, id, {
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: 31556952,
-      })
+      if (accepted) {
+        const cioCookie = serverCookie.serialize(CIO_IDENTIFIER_KEY, id, {
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          maxAge: 31556952,
+        })
 
-      res.setHeader('Set-Cookie', cioCookie)
+        res.setHeader('Set-Cookie', cioCookie)
+      }
       // Write-only: never read the customer back. Anyone can call this with
       // any id (email links identify visitors without a login), so returning
       // attributes here would leak them.
-      // `saved` is for /unsubscribed, which must not claim what didn't happen.
+      // `saved` is for /unsubscribed and /confirmed, which must not claim what
+      // didn't happen.
       res
         .status(accepted ? 200 : 502)
         .json({id, saved: accepted && dropped.length === 0})

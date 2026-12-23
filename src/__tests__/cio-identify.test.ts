@@ -113,6 +113,7 @@ describe('/api/cio/identify/[id]', () => {
 
     expect(res.statusCode).toBe(502)
     expect(res.body).toEqual({id: 'someone-id', saved: false})
+    expect(res.setHeader).not.toHaveBeenCalled()
     expect(loggedEvents('cio_identify_save_failed')).toEqual([
       ['error', 'cio_identify_save_failed', {status: 500}],
     ])
@@ -121,6 +122,8 @@ describe('/api/cio/identify/[id]', () => {
   test("says so when it wasn't something we save", async () => {
     const res = await call('someone-id', {'unsubscribed_from_a b': true})
 
+    expect(res.statusCode).toBe(200)
+    expect(putBody()).toEqual({_update: true})
     expect(res.body).toEqual({id: 'someone-id', saved: false})
   })
 
@@ -273,25 +276,27 @@ describe('/api/cio/identify/[id]', () => {
   test('the logged-in owner may re-subscribe', async () => {
     mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
 
-    await call(
+    const res = await call(
       'someone-id',
       {unsubscribed: false},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
     expect(putBody()).toEqual({unsubscribed: false, _update: true})
+    expect(res.body).toEqual({id: 'someone-id', saved: true})
   })
 
   test("a logged-in user can't re-subscribe someone else", async () => {
     mockEggGet.mockResolvedValue({data: {contact_id: 'my-own-id'}})
 
-    await call(
+    const res = await call(
       'someone-id',
       {unsubscribed: false},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
     expect(putBody()).toEqual({_update: true})
+    expect(res.body).toEqual({id: 'someone-id', saved: false})
   })
 
   test('checks token ownership once for re-subscribe and email', async () => {
@@ -314,13 +319,14 @@ describe('/api/cio/identify/[id]', () => {
   test("a logged-in user can't change someone else's email", async () => {
     mockEggGet.mockResolvedValue({data: {contact_id: 'my-own-id'}})
 
-    await call(
+    const res = await call(
       'someone-id',
       {email: 'attacker@example.com'},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
     expect(putBody()).toEqual({_update: true})
+    expect(res.body).toEqual({id: 'someone-id', saved: false})
   })
 
   test('encodes allowed characters in the path segment', async () => {

@@ -1,167 +1,255 @@
 /** @jest-environment jsdom */
 import * as React from 'react'
-import {act, render, screen, waitFor} from '@testing-library/react'
-import Confirmed from '@/pages/confirmed'
-import Unsubscribed, {getServerSideProps} from '@/pages/unsubscribed'
+import {act, render, screen} from '@testing-library/react'
+import {CioProvider, cioIdentify} from '@/hooks/use-cio'
+import Confirmed, {
+  getServerSideProps as confirmedProps,
+} from '@/pages/confirmed'
+import Unsubscribed, {
+  getServerSideProps as unsubscribedProps,
+} from '@/pages/unsubscribed'
 
-const mockIdentify = jest.fn()
-let mockSubscriber: {id: string; attributes?: any} | undefined
-let mockLoading = true
-jest.mock('@/hooks/use-cio', () => ({
-  __esModule: true,
-  default: () => ({
-    subscriber: mockSubscriber,
-    loadingSubscriber: mockLoading,
-    cioIdentify: mockIdentify,
-  }),
-}))
+// The real provider and pages, with only the network faked.
+const mockGet = jest.fn()
+const mockPost = jest.fn()
+jest.mock('axios', () => {
+  const axios = {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+    create: () => axios,
+  }
+  return {__esModule: true, default: axios, ...axios}
+})
 jest.mock('@/lib/logging', () => ({withSSRLogging: (fn: unknown) => fn}))
 jest.mock('@/utils/honeycomb-tracer', () => () => ({}))
 jest.mock('@/utils/tracing-js/dist/src/index', () => ({
   setupHttpTracing: jest.fn(),
 }))
 
-const open = async (query: Record<string, string | string[]>) => {
-  const {props} = (await getServerSideProps({query} as any)) as any
-  const page = render(<Unsubscribed {...props} />)
-  return {
-    // The signed-in person's answer arrives after the page does.
-    weKnow: async (subscriber?: typeof mockSubscriber) => {
-      mockSubscriber = subscriber
-      mockLoading = false
-      await act(async () => page.rerender(<Unsubscribed {...props} />))
-    },
-  }
-}
-
 // What /api/cio-subscriber answers for a login, and for a cookie alone.
-const login = {
-  id: 'co_signed_in',
-  attributes: {email: 'jane.doe@example.com'},
-}
+const login = {id: 'co_signed_in', attributes: {email: 'jane.doe@example.com'}}
 const cookieOnly = {id: 'co_cookie'}
+const never = () => new Promise(() => {})
+
+type Query = Record<string, string | string[]>
+const settle = () => act(async () => {})
+
+async function open(Page: any, getProps: any, query: Query) {
+  const {props} = await getProps({query})
+  render(
+    <CioProvider>
+      <Page {...props} />
+    </CioProvider>,
+  )
+  await settle()
+}
+const unsubscribe = (query: Query = {}) =>
+  open(Unsubscribed, unsubscribedProps, query)
+const resubscribe = (query: Query = {}) =>
+  open(Confirmed, confirmedProps, query)
+
+// The provider also posts the id by itself, with nothing to save.
+const saves = () =>
+  mockPost.mock.calls
+    .filter(([, attributes]) => attributes)
+    .map(([url, attributes]) => [url.split('/').pop(), attributes])
+const text = () => document.body.textContent
+
+const DONE = "You've been unsubscribed"
+const FAILED = "We couldn't unsubscribe you from this link."
 
 beforeEach(() => {
-  mockIdentify.mockReset().mockResolvedValue({data: {saved: true}})
-  mockSubscriber = undefined
-  mockLoading = true
+  mockGet.mockReset().mockImplementation(never)
+  mockPost.mockReset().mockResolvedValue({data: {saved: true}})
+})
+afterEach(() => jest.useRealTimers())
+
+describe('/unsubscribed, who it acts on', () => {
+  test("the link's id, whoever is signed in", async () => {
+    mockGet.mockResolvedValue({data: login})
+    await unsubscribe({cio_id: 'co_link'})
+
+    expect(saves()).toEqual([['co_link', {unsubscribed: true}]])
+    expect(text()).toContain(DONE)
+    expect(text()).not.toContain('This was for')
+  })
+
+  test('and for one kind of email', async () => {
+    await unsubscribe({cio_id: 'co_link', from: 'Newsletter'})
+
+    expect(saves()).toEqual([['co_link', {unsubscribed_from_newsletter: true}]])
+    expect(screen.getByRole('link', {name: 'click here'})).toHaveProperty(
+      'href',
+      expect.stringContaining('/confirmed?to=Newsletter'),
+    )
+  })
+
+  test.each<[string, Query]>([
+    ['two kinds', {from: ['a', 'b']}],
+    ['odd characters', {from: 'a&to=b c'}],
+    ['nothing', {from: ''}],
+  ])('all of it when the link names %s', async (_name, query) => {
+    await unsubscribe({cio_id: 'co_link', ...query})
+
+    expect(saves()).toEqual([['co_link', {unsubscribed: true}]])
+  })
+
+  test.each<[string, Query]>([
+    ['no id', {}],
+    ['a malformed id', {cio_id: '../x'}],
+    ['two ids', {cio_id: ['co_a', 'co_b']}],
+  ])('the login for a link with %s, saying whose it is', async (_n, query) => {
+    mockGet.mockResolvedValue({data: login})
+    await unsubscribe(query)
+
+    expect(saves()).toEqual([['co_signed_in', {unsubscribed: true}]])
+    expect(text()).toContain(
+      'This was for j•••@example.com, the account signed in on this browser. Not you?',
+    )
+    expect(text()).not.toContain('jane')
+  })
+
+  test.each([undefined, null, 42, ['jane@example.com'], 'jane', '@jane'])(
+    'without showing %p as an address',
+    async (email) => {
+      mockGet.mockResolvedValue({data: {...login, attributes: {email}}})
+      await unsubscribe()
+
+      expect(text()).toContain(
+        'This was for the account signed in on this browser. Not you?',
+      )
+      expect(text()).not.toContain('jane')
+    },
+  )
+
+  test('a Kit link works as it did, cookie included', async () => {
+    mockGet.mockResolvedValue({data: cookieOnly})
+    await unsubscribe({from: 'thursday', ck_subscriber_id: '1'})
+
+    expect(saves()).toEqual([['co_cookie', {unsubscribed_from_thursday: true}]])
+    expect(text()).toContain(DONE)
+  })
 })
 
-test("the link's id is used, whoever is signed in", async () => {
-  const page = await open({cio_id: 'co_link'})
-  await page.weKnow(login)
-
-  expect(mockIdentify.mock.calls).toEqual([['co_link', {unsubscribed: true}]])
-  expect(document.body.textContent).not.toContain('This was for')
-})
-
-test('and for one kind of email', async () => {
-  await open({cio_id: 'co_link', from: 'Newsletter'})
-
-  expect(mockIdentify.mock.calls).toEqual([
-    ['co_link', {unsubscribed_from_newsletter: true}],
-  ])
-})
-
-test.each<[string, Record<string, string | string[]>]>([
-  ['no id', {}],
-  ['a malformed id', {cio_id: '../x'}],
-  ['two ids', {cio_id: ['co_a', 'co_b']}],
-])(
-  'a link with %s uses the login, and says whose it is',
-  async (_name, query) => {
-    const page = await open(query)
-    expect(mockIdentify).not.toHaveBeenCalled()
-    await page.weKnow(login)
-
-    expect(mockIdentify.mock.calls).toEqual([
-      ['co_signed_in', {unsubscribed: true}],
-    ])
-    expect(document.body.textContent).toContain('This was for j•••@example.com')
-    expect(document.body.textContent).not.toContain('jane')
-  },
-)
-
-describe('it only claims what it did', () => {
-  const done = () => screen.queryByText(/You've been unsubscribed/)
-  const failed = () => screen.queryByText(/We couldn't unsubscribe you/)
-
-  test('once the save has worked', async () => {
+describe('/unsubscribed only claims what it did', () => {
+  test('and says so while it waits', async () => {
     let answer: (response: unknown) => void = () => {}
-    mockIdentify.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-    await open({cio_id: 'co_link'})
-    expect([done(), failed()]).toEqual([null, null])
+    mockPost.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await unsubscribe({cio_id: 'co_link'})
+    expect(text()).toBe('Unsubscribing…')
 
     answer({data: {saved: true}})
+    await settle()
 
-    await waitFor(() => expect(done()).not.toBeNull())
-    expect(failed()).toBeNull()
-  })
-
-  test("when there's nobody to unsubscribe", async () => {
-    const page = await open({})
-    expect([done(), failed()]).toEqual([null, null])
-    await page.weKnow(undefined)
-
-    expect(failed()).not.toBeNull()
-    expect(done()).toBeNull()
-    expect(mockIdentify).not.toHaveBeenCalled()
-  })
-
-  test("when there's only a cookie, which could be anyone's", async () => {
-    const page = await open({})
-    await page.weKnow(cookieOnly)
-
-    expect(failed()).not.toBeNull()
-    expect(mockIdentify).not.toHaveBeenCalled()
+    expect(text()).toContain(DONE)
   })
 
   test.each<[string, () => Promise<unknown>]>([
-    ['Customer.io refused it', async () => ({data: {saved: false}})],
-    ['the id was no good', async () => ({data: ''})],
-    [
-      'the request failed',
-      async () => {
-        throw new Error('Network Error')
-      },
-    ],
-  ])('when %s', async (_name, answer) => {
-    mockIdentify.mockImplementation(answer)
-    await open({cio_id: 'co_link'})
+    ['nobody is known', async () => ({data: ''})],
+    ["there's only a cookie", async () => ({data: cookieOnly})],
+    ['the lookup fails', () => Promise.reject(new Error('Network Error'))],
+  ])('when %s', async (_name, lookup) => {
+    mockGet.mockImplementation(lookup)
+    await unsubscribe()
 
-    await waitFor(() => expect(failed()).not.toBeNull())
-    expect(done()).toBeNull()
+    expect(text()).toContain(FAILED)
+    expect(saves()).toEqual([])
   })
-})
 
-test('a Kit link works as it did, cookie included', async () => {
-  const page = await open({from: 'thursday', ck_subscriber_id: '1'})
-  await page.weKnow(cookieOnly)
+  describe.each<[string, Query]>([
+    ['a link', {cio_id: 'co_link'}],
+    ['a login', {}],
+  ])('from %s', (_from, query) => {
+    beforeEach(() => mockGet.mockResolvedValue({data: login}))
 
-  expect(mockIdentify.mock.calls).toEqual([
-    ['co_cookie', {unsubscribed_from_thursday: true}],
-  ])
-  expect(screen.queryByText(/You've been unsubscribed/)).not.toBeNull()
+    test.each<[string, () => Promise<unknown>]>([
+      ['some of it was dropped', async () => ({data: {saved: false}})],
+      ['the id was no good', async () => ({data: ''})],
+      [
+        'Customer.io refused it',
+        () => Promise.reject({response: {status: 502}}),
+      ],
+    ])('when %s', async (_name, answer) => {
+      mockPost.mockImplementation(answer)
+      await unsubscribe(query)
+
+      expect(text()).toContain(FAILED)
+      expect(text()).not.toContain(DONE)
+      expect(text()).not.toContain('This was for')
+    })
+  })
+
+  test.each(['lookup', 'save'])('when the %s hangs', async (hangs) => {
+    jest.useFakeTimers()
+    if (hangs === 'save') mockPost.mockImplementation(never)
+    await unsubscribe(hangs === 'save' ? {cio_id: 'co_link'} : {})
+    await act(() => jest.advanceTimersByTimeAsync(7999))
+    expect(text()).toBe('Unsubscribing…')
+
+    await act(() => jest.advanceTimersByTimeAsync(1))
+
+    expect(text()).toContain(FAILED)
+  })
 })
 
 describe('/confirmed', () => {
-  test('re-subscribes someone signed in', () => {
-    mockSubscriber = login
-    mockLoading = false
-    render(<Confirmed to="all" />)
+  const CONFIRMED = "You've confirmed your subscription"
+  const COULD_NOT = "We couldn't re-subscribe you."
 
-    expect(mockIdentify.mock.calls).toEqual([
-      ['co_signed_in', {unsubscribed: false}],
+  test('re-subscribes someone signed in', async () => {
+    mockGet.mockResolvedValue({data: login})
+    await resubscribe()
+
+    expect(saves()).toEqual([['co_signed_in', {unsubscribed: false}]])
+    expect(text()).toContain(CONFIRMED)
+  })
+
+  test('to one kind of email', async () => {
+    mockGet.mockResolvedValue({data: login})
+    await resubscribe({to: 'Newsletter'})
+
+    expect(saves()).toEqual([
+      ['co_signed_in', {unsubscribed_from_newsletter: false}],
     ])
-    expect(screen.queryByText(/You've confirmed/)).not.toBeNull()
   })
 
-  test('asks for a login when there is only a cookie', () => {
-    mockSubscriber = cookieOnly
-    mockLoading = false
-    render(<Confirmed to="all" />)
+  test("says so when it wasn't saved", async () => {
+    mockGet.mockResolvedValue({data: login})
+    mockPost.mockResolvedValue({data: {saved: false}})
+    await resubscribe()
 
-    expect(mockIdentify).not.toHaveBeenCalled()
-    expect(screen.queryByText(/Log in to re-subscribe/)).not.toBeNull()
+    expect(text()).toContain(COULD_NOT)
+    expect(text()).not.toContain(CONFIRMED)
   })
+
+  test('says so when the lookup hangs', async () => {
+    jest.useFakeTimers()
+    await resubscribe()
+    expect(text()).toBe('Re-subscribing…')
+
+    await act(() => jest.advanceTimersByTimeAsync(8000))
+
+    expect(text()).toContain(COULD_NOT)
+  })
+
+  test("asks for a login when there's only a cookie", async () => {
+    mockGet.mockResolvedValue({data: cookieOnly})
+    await resubscribe()
+
+    expect(saves()).toEqual([])
+    expect(text()).toContain('Log in to re-subscribe')
+  })
+})
+
+test('the shared cioIdentify still rejects', async () => {
+  const refused = new Error('502')
+  mockPost.mockRejectedValue(refused)
+
+  await expect(cioIdentify('co_someone', {})).rejects.toBe(refused)
+})
+
+test('the lookup itself gives up, so nothing waits forever', async () => {
+  await unsubscribe()
+
+  expect(mockGet).toHaveBeenCalledWith('/api/cio-subscriber', {timeout: 10000})
 })
