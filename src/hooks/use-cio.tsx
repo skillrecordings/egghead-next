@@ -7,11 +7,15 @@ import {CIO_IDENTIFIER_KEY} from '@/config'
 
 export const cioIdentify = async (id: string, options?: any) => {
   if (id) {
-    return await axios.post(`/api/cio/identify/${id}`, options)
+    // Most callers don't wait for the answer, so a refusal isn't an error here.
+    // The answer's `saved` says whether it worked.
+    return await axios.post(`/api/cio/identify/${id}`, options, {
+      validateStatus: () => true,
+    })
   }
 }
 
-// Cookie-only visitors get `{id}` back; email and attributes are only
+// Cookie-only visitors get `{id}` back; attributes, email included, are only
 // present for the logged-in egghead user's own subscriber record.
 export type CIOSubscriber = {
   id: string
@@ -22,7 +26,7 @@ export type CIOSubscriber = {
 export const CioContext = React.createContext<{
   subscriber?: CIOSubscriber
   loadingSubscriber: boolean
-  cioIdentify: (id: string, options?: any) => void
+  cioIdentify: (id: string, options?: any) => Promise<any>
 }>({loadingSubscriber: true, cioIdentify})
 
 export const CioProvider: React.FunctionComponent<

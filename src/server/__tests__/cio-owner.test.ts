@@ -359,7 +359,11 @@ describe('a failure gives no customer, and never logs the cookie or the id', () 
   })
 
   test("when Customer.io answers with somebody else, or nobody's id", async () => {
-    for (const customer of [{...profile, id: SHORT_CONTACT_ID}, {}]) {
+    for (const customer of [
+      {...profile, id: SHORT_CONTACT_ID},
+      {},
+      {id: null},
+    ]) {
       fetchMock.mockResolvedValue(new Response(JSON.stringify({customer})))
       expect(await loadCio(CONTACT_ID)).toBeNull()
     }

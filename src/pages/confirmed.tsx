@@ -25,9 +25,9 @@ const Confirmed: React.FunctionComponent<
   React.PropsWithChildren<{to: string}>
 > = ({to}) => {
   const {subscriber, loadingSubscriber, cioIdentify} = useCio()
-  // /api/cio-subscriber only includes the email for the logged-in owner of the
+  // /api/cio-subscriber only includes attributes for the logged-in owner of the
   // contact, the same check /api/cio/identify uses to allow re-subscribing.
-  const canResubscribe = Boolean(subscriber?.email)
+  const canResubscribe = Boolean(subscriber?.attributes)
 
   React.useEffect(() => {
     if (subscriber && canResubscribe) {

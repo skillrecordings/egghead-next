@@ -57,7 +57,9 @@ async function fetchCustomer(
     const body: any = await response.json()
     const customer = body?.customer === undefined ? body : body.customer
     // Only the person we asked about.
-    return String(customer?.id) === cioId ? customer : null
+    return customer?.id != null && String(customer.id) === cioId
+      ? customer
+      : null
   } catch (error) {
     if (controller.signal.aborted) {
       logEvent('warn', 'cio.customer_fetch_failed', {error_name: 'timeout'})

@@ -21,6 +21,7 @@ const axios = require('axios')
 const tracer = getTracer('cio-identify-api')
 
 const RAILS_TIMEOUT_MS = 5000
+const CIO_TIMEOUT_MS = 5000
 
 const eggAxios = axios.create({
   baseURL: process.env.NEXT_PUBLIC_AUTH_DOMAIN,
@@ -196,15 +197,23 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         Authorization: `Basic ${ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS}`,
       }
 
-      await axios
+      const accepted = await axios
         .put(
           `https://track.customer.io/api/v1/customers/${encodeURIComponent(
             id,
           )}`,
           {...attributes, _update: true},
-          {headers},
+          {headers, timeout: CIO_TIMEOUT_MS},
         )
-        .catch(() => {})
+        .then(
+          () => true,
+          (error: any) => {
+            logEvent('error', 'cio_identify_save_failed', {
+              status: error?.response?.status,
+            })
+            return false
+          },
+        )
 
       const cioCookie = serverCookie.serialize(CIO_IDENTIFIER_KEY, id, {
         secure: process.env.NODE_ENV === 'production',
@@ -216,7 +225,10 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
       // Write-only: never read the customer back. Anyone can call this with
       // any id (email links identify visitors without a login), so returning
       // attributes here would leak them.
-      res.status(200).json({id})
+      // `saved` is for /unsubscribed, which must not claim what didn't happen.
+      res
+        .status(accepted ? 200 : 502)
+        .json({id, saved: accepted && dropped.length === 0})
     } catch (error: any) {
       if (error.response?.status !== 404) {
         await reportCioApiError(error)

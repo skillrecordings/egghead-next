@@ -96,7 +96,7 @@ describe('/api/cio/identify/[id]', () => {
     const res = await call('someone-id', {unsubscribed: true})
 
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({id: 'someone-id'})
+    expect(res.body).toEqual({id: 'someone-id', saved: true})
     expect(mockPut).toHaveBeenCalledWith(
       'https://track.customer.io/api/v1/customers/someone-id',
       {unsubscribed: true, _update: true},
@@ -104,6 +104,24 @@ describe('/api/cio/identify/[id]', () => {
     )
     expect(mockCioGet).not.toHaveBeenCalled()
     expect(res.headers['Set-Cookie']).toContain('cio_id=someone-id')
+  })
+
+  test("says so when Customer.io doesn't take it", async () => {
+    mockPut.mockRejectedValue({response: {status: 500}})
+
+    const res = await call('someone-id', {unsubscribed: true})
+
+    expect(res.statusCode).toBe(502)
+    expect(res.body).toEqual({id: 'someone-id', saved: false})
+    expect(loggedEvents('cio_identify_save_failed')).toEqual([
+      ['error', 'cio_identify_save_failed', {status: 500}],
+    ])
+  })
+
+  test("says so when it wasn't something we save", async () => {
+    const res = await call('someone-id', {'unsubscribed_from_a b': true})
+
+    expect(res.body).toEqual({id: 'someone-id', saved: false})
   })
 
   test('accepts every attribute shape the repo sends', async () => {
