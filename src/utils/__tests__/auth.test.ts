@@ -304,6 +304,34 @@ describe("the last person's cio_id on a shared browser", () => {
     expect(mockCookieStore.has(ACCESS_TOKEN_KEY)).toBe(false)
   })
 
+  test.each([401, 403])('goes when Rails answers %i', async (status) => {
+    mockHttp.get.mockRejectedValue({response: {status}})
+
+    await expect(new Auth().refreshUser()).resolves.toBeNull()
+
+    expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
+  })
+
+  test('goes when their login cookies have run out', async () => {
+    mockCookieStore.delete(ACCESS_TOKEN_KEY)
+    mockCookieStore.delete(EGGHEAD_USER_COOKIE_KEY)
+    localStorage.setItem(USER_KEY, '{"id":999}')
+
+    await new Auth().clearLocalStorage()
+
+    expect(mockCookieStore.has(CIO_IDENTIFIER_KEY)).toBe(false)
+  })
+
+  test('stays for a visitor who was never signed in', async () => {
+    mockCookieStore.delete(ACCESS_TOKEN_KEY)
+    mockCookieStore.delete(EGGHEAD_USER_COOKIE_KEY)
+    localStorage.clear()
+
+    await new Auth().clearLocalStorage()
+
+    expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('cio_last_person')
+  })
+
   test("stays when we can't reach Rails", async () => {
     mockHttp.get.mockRejectedValue(new Error('Network Error'))
 

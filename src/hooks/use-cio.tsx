@@ -2,7 +2,7 @@ import * as React from 'react'
 import axios from 'axios'
 import queryString from 'query-string'
 import {get, isEmpty} from 'lodash'
-import cookie from '@/utils/cookies'
+import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
 export const cioIdentify = async (id: string, options?: any) => {
@@ -39,7 +39,7 @@ export const CioProvider: React.FunctionComponent<
       const updatedParamns = queryString.stringify(queryParams)
 
       if (!isEmpty(cioSubscriberId)) {
-        cookie.set(CIO_IDENTIFIER_KEY, cioSubscriberId)
+        saveCioIdFromLink(cioSubscriberId as string)
         setTimeout(() => {
           window.history.replaceState(
             null,

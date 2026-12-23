@@ -220,8 +220,12 @@ describe('when Rails answers', () => {
     const response = await visit(undefined, '/pricing', memberCookies)
 
     expect(response.headers.get('x-middleware-rewrite')).toBeNull()
-    // The browser set their `cio_id`, so it isn't ours to clear.
-    expect(response.cookies.get(CIO_IDENTIFIER_KEY)).toBeUndefined()
+    // Rails refused the login, so its `cio_id` goes too: ours, and the
+    // browser's, which has no domain.
+    const cleared = (response.headers as any)
+      .getSetCookie()
+      .filter((line: string) => line.startsWith(`${CIO_IDENTIFIER_KEY}=;`))
+    expect(cleared).toHaveLength(2)
     // Only Rails was asked, not Customer.io.
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(String(fetchMock.mock.calls[0][0])).toContain(

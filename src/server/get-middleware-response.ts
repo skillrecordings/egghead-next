@@ -87,7 +87,9 @@ export async function getMiddlewareResponse(req: NextRequest) {
     }
   }
 
-  response = setCookiesForResponse(
+  // Last, and nothing after it: another `response.cookies` call would drop one
+  // of its headers.
+  return setCookiesForResponse(
     response,
     req,
     user,
@@ -96,6 +98,4 @@ export async function getMiddlewareResponse(req: NextRequest) {
     isUserUnknown,
     isUserFromRails,
   )
-
-  return response
 }
