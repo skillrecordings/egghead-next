@@ -8,6 +8,10 @@ const PUBLIC_FILE = /\.(.*)$/
 // The allow-list of paths where this middleware executes (perf)
 export const config = {
   matcher: [
+    {
+      source: '/:path*',
+      has: [{type: 'host', value: 'beta\\.egghead\\.io'}],
+    },
     '/pricing',
     '/pricing/:path*',
     '/q',
@@ -17,7 +21,25 @@ export const config = {
   ],
 }
 
+const BETA_API = /^\/(?:api|graphql|\.well-known\/vercel\/flags)(?:\/|$)/i
+
 export async function middleware(req: NextRequest) {
+  // Match the Host header Next uses for routing, not the internal server URL.
+  const host = req.headers.get('host') ?? req.nextUrl.host
+  if (/^beta\.egghead\.io(?::\d+)?$/i.test(host)) {
+    const headers = {'Cache-Control': 'no-store'}
+    const {pathname, search} = req.nextUrl
+    if (BETA_API.test(pathname) || !['GET', 'HEAD'].includes(req.method)) {
+      return new NextResponse(null, {status: 410, headers})
+    }
+
+    // Assign the path, never resolve it as a URL that could change the host.
+    const destination = new URL('https://egghead.io')
+    destination.pathname = pathname
+    destination.search = search
+    return NextResponse.redirect(destination, {status: 307, headers})
+  }
+
   // think favicon etc as PUBLIC_FILE
   if (PUBLIC_FILE.test(req.nextUrl.pathname)) return NextResponse.next()
 

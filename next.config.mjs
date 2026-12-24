@@ -107,7 +107,11 @@ const nextConfig = {
       ...searchRoutes,
       ...instructorRoutes,
       ...learnRoutes,
-    ];
+    ].map((rule) => ({
+      ...rule,
+      // Config redirects run before middleware, including /api/v1 and /graphql.
+      missing: [...(rule.missing ?? []), {type: 'host', value: 'beta\\.egghead\\.io'}],
+    }));
   },
   async rewrites() {
     return [
