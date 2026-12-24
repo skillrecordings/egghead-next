@@ -24,7 +24,7 @@ const content = [
     label: 'Talks',
   },
   {
-    path: '/podcasts',
+    path: '/q?type=podcast',
     label: 'Podcasts',
   },
   {
