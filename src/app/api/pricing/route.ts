@@ -315,6 +315,7 @@ async function _GET(request: NextRequest) {
 
   const accessToken = request.cookies.get(ACCESS_TOKEN_KEY)
   const hasToken = Boolean(accessToken?.value)
+  let retriedWithoutLogin = false
   const authorizationHeader = accessToken?.value
     ? {Authorization: `Bearer ${accessToken.value}`}
     : {}
@@ -369,14 +370,14 @@ async function _GET(request: NextRequest) {
     } catch {
       // logging must never crash
     }
-    const fetchPricingFromRails = async () => {
+    const fetchPricingFromRails = async (auth = authorizationHeader) => {
       railsStartedAt = performance.now()
       const response = await axios.get(
         `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/next/pricing`,
         {
           params: queryParams,
           headers: {
-            ...authorizationHeader,
+            ...auth,
             'X-SITE-CLIENT': process.env.NEXT_PUBLIC_CLIENT_ID,
             ...geoHeaders,
           },
@@ -397,7 +398,20 @@ async function _GET(request: NextRequest) {
       cacheStatus = cached.cacheStatus
       body = cached.value
     } else {
-      body = await fetchPricingFromRails()
+      try {
+        body = await fetchPricingFromRails()
+      } catch (error) {
+        const status = (error as {response?: {status?: number}})?.response
+          ?.status
+        if (!hasToken || (status !== 401 && status !== 403)) throw error
+
+        // Keep the original request's cache decision, even for public prices.
+        retriedWithoutLogin = true
+        logEvent('warn', 'pricing.proxy.retry_anonymous', {
+          rails_status: status,
+        })
+        body = await fetchPricingFromRails({})
+      }
     }
 
     try {
@@ -420,7 +434,13 @@ async function _GET(request: NextRequest) {
       // logging must never crash
     }
 
-    return createPricingResponse(body, {cacheStatus, cacheableCandidate})
+    const response = createPricingResponse(body, {
+      cacheStatus,
+      cacheableCandidate,
+    })
+    if (retriedWithoutLogin)
+      response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error: any) {
     const duration_ms = Math.round(performance.now() - start)
     const rails_duration_ms =
@@ -472,20 +492,16 @@ async function _GET(request: NextRequest) {
       // Never crash the handler due to logging failures.
     }
 
-    if (error.response) {
-      const response = NextResponse.json(error.response.data, {
-        status: error.response.status,
-      })
-      response.headers.set('x-pricing-cache', 'error')
-      return response
-    } else {
-      const response = NextResponse.json(
-        {error: 'Failed to fetch pricing data'},
-        {status: 500},
-      )
-      response.headers.set('x-pricing-cache', 'error')
-      return response
-    }
+    const response = error.response
+      ? NextResponse.json(error.response.data, {status: error.response.status})
+      : NextResponse.json(
+          {error: 'Failed to fetch pricing data'},
+          {status: 500},
+        )
+    response.headers.set('x-pricing-cache', 'error')
+    if (retriedWithoutLogin)
+      response.headers.set('Cache-Control', 'private, no-store')
+    return response
   }
 }
 
