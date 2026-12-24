@@ -20,7 +20,7 @@ const MorePodcasts: FunctionComponent<
         ))}
       </ul>
       <a
-        href="/podcasts"
+        href="/q?type=podcast"
         className="rounded-md transition-colors duration-200 bg-white text-gray-700 hover:bg-black hover:text-white inline-block uppercase text-sm p-4 mx-auto"
       >
         Browse All
