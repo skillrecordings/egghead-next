@@ -1,3 +1,4 @@
+import {logEvent} from '@/utils/structured-log'
 import {cookies} from 'next/headers'
 import {redirect} from 'next/navigation'
 import Activity from '@/app/user/activity/page'
@@ -79,9 +80,16 @@ test.each([403, 429, 503])(
   async (status) => {
     ;(fetchEggheadUser as jest.Mock).mockRejectedValue({
       isAxiosError: true,
+      name: 'AxiosError',
+      message: 'not for logs',
       response: {status, data: 'unavailable'},
     })
     await expectRetry()
+    expect(logEvent).toHaveBeenCalledWith(
+      'warn',
+      'account.viewer.unavailable',
+      {http_status: status, error_name: 'AxiosError'},
+    )
     expect(loadUserProgress).not.toHaveBeenCalled()
     expect(loadUserCompletedCourses).not.toHaveBeenCalled()
   },
@@ -95,8 +103,19 @@ test('network failure is not a sign-out', async () => {
 test.each([loadUserProgress, loadUserCompletedCourses])(
   'failed activity requests offer a retry',
   async (loader) => {
-    jest.mocked(loader).mockRejectedValue(new Error('offline'))
+    jest.mocked(loader).mockRejectedValue({
+      name: 'ClientError',
+      response: {status: 503},
+      message: 'not for logs',
+      request: {query: 'private'},
+    })
     await expectRetry()
+    expect(logEvent).toHaveBeenCalledTimes(1)
+    expect(logEvent).toHaveBeenCalledWith(
+      'warn',
+      'account.activity.unavailable',
+      {http_status: 503, error_name: 'ClientError'},
+    )
   },
 )
 

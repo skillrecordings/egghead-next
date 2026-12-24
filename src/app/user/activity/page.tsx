@@ -2,7 +2,7 @@ import {redirect} from 'next/navigation'
 import {ActivityTabContent} from '@/components/pages/user'
 import {loadUserCompletedCourses, loadUserProgress} from '@/lib/users'
 import {logEvent} from '@/utils/structured-log'
-import {getAccountViewer} from '../account-viewer'
+import {accountErrorFields, getAccountViewer} from '../account-viewer'
 
 const unavailable = (
   <p role="alert">
@@ -19,16 +19,24 @@ const Activity = async () => {
   if (viewer.status === 'unavailable') return unavailable
 
   const {user, token: eggheadToken} = viewer
-  const [courses, userProgress] = await Promise.all([
+  const activity = await Promise.all([
     loadUserCompletedCourses(eggheadToken),
     loadUserProgress(user.id, 1, 5, eggheadToken),
-  ]).catch(() => [null, null])
+  ]).catch((error: unknown) => {
+    logEvent('warn', 'account.activity.unavailable', accountErrorFields(error))
+    return null
+  })
+  if (!activity) return unavailable
+  const [courses, userProgress] = activity
 
   if (
     !Array.isArray(courses?.completeCourses) ||
     !Array.isArray(userProgress?.progress?.data)
   ) {
-    logEvent('warn', 'account.activity.unavailable', {})
+    logEvent('warn', 'account.activity.unavailable', {
+      http_status: null,
+      error_name: 'InvalidActivityResponse',
+    })
     return unavailable
   }
 

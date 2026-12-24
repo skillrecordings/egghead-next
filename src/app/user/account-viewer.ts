@@ -5,6 +5,18 @@ import fetchEggheadUser from '@/api/egghead/users/from-token'
 import {ACCESS_TOKEN_KEY} from '@/utils/auth'
 import {logEvent} from '@/utils/structured-log'
 
+// GraphQL errors can include the full request in their message.
+export function accountErrorFields(error: unknown) {
+  const {name, response} = (error ?? {}) as {
+    name?: unknown
+    response?: {status?: unknown}
+  }
+  return {
+    http_status: typeof response?.status === 'number' ? response.status : null,
+    error_name: typeof name === 'string' ? name : 'UnknownError',
+  }
+}
+
 // The layout and activity page both need the same Rails answer. React shares
 // this lookup only within the current server render, never between requests.
 export const getAccountViewer = cache(async () => {
@@ -27,7 +39,12 @@ export const getAccountViewer = cache(async () => {
     ) {
       return {status: 'guest'} as const
     }
+    logEvent('warn', 'account.viewer.unavailable', accountErrorFields(error))
+    return {status: 'unavailable'} as const
   }
-  logEvent('warn', 'account.viewer.unavailable', {})
+  logEvent('warn', 'account.viewer.unavailable', {
+    http_status: null,
+    error_name: 'InvalidViewerResponse',
+  })
   return {status: 'unavailable'} as const
 })
