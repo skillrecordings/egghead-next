@@ -159,7 +159,7 @@
     "mixpanel": "^0.16.0",
     "mixpanel-browser": "^2.41.0",
     "motion": "^12.23.12",
-    "mysql2": "^3.11.0",
+    "mysql2": "^3.25.0",
     "nanoid": "^5.0.7",
     "next": "15.5.31",
     "next-compose-plugins": "^2.2.1",
