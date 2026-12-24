@@ -313,6 +313,11 @@ const legacyRoutes = [
 
 const contentIndexRoutes = [
   {
+    source: `/articles`,
+    destination: `${searchUrlRoot}?type=article`,
+    permanent: true,
+  },
+  {
     source: `/blog`,
     destination: `${searchUrlRoot}?type=article`,
     permanent: true,
