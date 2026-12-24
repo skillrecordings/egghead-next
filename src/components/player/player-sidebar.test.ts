@@ -1,4 +1,36 @@
-import {getCourseToDisplay, normalizeCourseForSidebar} from './player-sidebar'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {
+  QueryClient,
+  QueryClientProvider,
+  dehydrate,
+} from '@tanstack/react-query'
+import {
+  getCourseToDisplay,
+  normalizeCourseForSidebar,
+  useAssociatedLessons,
+} from './player-sidebar'
+
+jest.mock('@/context/viewer-context', () => ({
+  useViewer: () => ({viewer: {id: 1}, loading: false}),
+}))
+jest.mock('@/app/_trpc/client', () => ({
+  trpc: {useContext: () => ({client: {}})},
+}))
+
+test('a server render cannot fetch or dehydrate viewer completion into a prebuilt page', () => {
+  const client = new QueryClient()
+  function Sidebar() {
+    const query = useAssociatedLessons('react', 'current')
+    return createElement('span', null, query.fetchStatus)
+  }
+  const html = renderToStaticMarkup(
+    createElement(QueryClientProvider, {client}, createElement(Sidebar)),
+  )
+  expect(html).toBe('<span>idle</span>')
+  expect(dehydrate(client).queries).toEqual([])
+  client.clear()
+})
 
 describe('getCourseToDisplay', () => {
   const initialCourse = {

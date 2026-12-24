@@ -4,7 +4,7 @@
  */
 import {NextRequest} from 'next/server'
 import superjson from 'superjson'
-import {loadLessonViewUrl} from '@/lib/lessons'
+import {loadAssociatedLessonsByTag, loadLessonViewUrl} from '@/lib/lessons'
 import {ACCESS_TOKEN_KEY} from '@/utils/auth'
 
 jest.mock('@/server/prisma', () => ({prisma: {}}))
@@ -12,7 +12,7 @@ jest.mock('@/lib/lessons', () => ({
   loadLessonViewUrl: jest.fn(),
   loadLesson: jest.fn(async (slug: string) => ({slug, title: 'Shared'})),
   loadAssociatedLessonsByTag: jest.fn(async () => []),
-  isGraphQL403: jest.fn(() => false),
+  graphQLErrorStatus: jest.requireActual('@/lib/lessons').graphQLErrorStatus,
 }))
 jest.mock('@/server/routers/_app', () => {
   const {router} = jest.requireActual('@/server/trpc')
@@ -86,6 +86,68 @@ test('without the cookie it passes no token and returns no URL', async () => {
   expect(superjson.deserialize(body.result.data)).toEqual({
     slug: 'some-lesson',
     lesson_view_url: null,
+  })
+})
+
+describe('associated lesson completion', () => {
+  const associated = jest.mocked(loadAssociatedLessonsByTag)
+  const request = (session?: string) => {
+    const input = encodeURIComponent(
+      batchBody({tag: 'react', currentLessonSlug: 'current'}),
+    )
+    return GET(
+      new NextRequest(
+        `http://localhost/api/trpc/lesson.getAssociatedLessonsByTag?batch=1&input=${input}`,
+        {headers: session ? {cookie: `${ACCESS_TOKEN_KEY}=${session}`} : {}},
+      ),
+    )
+  }
+
+  beforeEach(() => {
+    associated
+      .mockReset()
+      .mockImplementation(async (_tag, session) => [
+        {slug: 'current'},
+        {slug: 'other', completed: session === TEST_TOKEN},
+      ])
+  })
+
+  test('identical URLs return private completion per viewer and public lessons for guests', async () => {
+    for (const session of [TEST_TOKEN, 'another-fixture', undefined]) {
+      const res = await request(session)
+      expect(res.status).toBe(200)
+      if (session)
+        expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const body = await readBatch(res)
+      expect(superjson.deserialize(body.result.data)).toEqual([
+        {slug: 'other', completed: session === TEST_TOKEN},
+      ])
+    }
+    expect(associated).toHaveBeenCalledTimes(3)
+  })
+
+  test.each([401, 403])(
+    'a rejected login (%i) retries anonymously once and stays private',
+    async (status) => {
+      associated.mockRejectedValueOnce({response: {status}})
+      const res = await request(TEST_TOKEN)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(
+        associated.mock.calls.map(([, session]) => Boolean(session)),
+      ).toEqual([true, false])
+      const body = await readBatch(res)
+      expect(superjson.deserialize(body.result.data)).toEqual([
+        {slug: 'other', completed: false},
+      ])
+    },
+  )
+
+  test('a public 403 keeps the empty fallback without a retry loop', async () => {
+    associated.mockRejectedValue({response: {status: 403}})
+    const res = await request()
+    expect(associated).toHaveBeenCalledTimes(1)
+    const body = await readBatch(res)
+    expect(superjson.deserialize(body.result.data)).toEqual([])
   })
 })
 
