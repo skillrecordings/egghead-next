@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process'
 import {NextRequest} from 'next/server'
 import {unstable_doesMiddlewareMatch} from 'next/experimental/testing/server'
 import {config, middleware} from '@/middleware'
@@ -15,9 +16,43 @@ jest.mock('@/server/search-query-canonicalization', () => ({
   getCanonicalSearchQueryRedirect: jest.fn(),
 }))
 
+test('every config redirect excludes only beta and retains prior conditions', () => {
+  // Jest doesn't transform .mjs. Load the actual config with Node's ESM loader.
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      String.raw`
+    import assert from 'node:assert/strict'
+    import configure, {excludeBeta} from './next.config.mjs'
+    const config = configure('phase-production-build', {defaultConfig: {}})
+    const rules = await config.redirects()
+    const beta = {type: 'host', value: 'beta\\.egghead\\.io'}
+    assert.ok(rules.some(rule => rule.source === '/api/v1/:all*'))
+    assert.ok(rules.some(rule => rule.source === '/graphql'))
+    for (const rule of rules) assert.deepEqual(rule.missing.at(-1), beta, rule.source)
+    const prior = {type: 'header', key: 'x-example'}
+    assert.deepEqual(excludeBeta({missing: [prior]}).missing, [prior, beta])
+  `,
+    ],
+    {
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_DEPLOYMENT_URL: 'https://example.org',
+        NEXT_PUBLIC_AUTH_DOMAIN: 'https://auth.example.org',
+      },
+    },
+  )
+})
+
 const beta = 'beta.egghead.io'
 const matches = (host: string, path: string) =>
-  unstable_doesMiddlewareMatch({config, url: `https://${host}${path}`})
+  unstable_doesMiddlewareMatch({
+    config,
+    url: `https://${host}${path}`,
+    headers: {host},
+  })
 const request = (host: string, path: string, method = 'GET') =>
   new NextRequest(`https://${host}${path}`, {method, headers: {host}})
 
@@ -57,6 +92,7 @@ test.each([
   ['GET', '/podcasts'],
   ['GET', '/q?tags=react&type=lesson&utm_medium=test&x=a%2Bb&x=&x=two+words'],
   ['GET', '/courses/a%20course?rc=123'],
+  ['GET', '/courses/100%25-css'],
   ['GET', '/apiary'],
   ['GET', '//evil.example/x'],
   ['GET', '/\\evil.example'],
@@ -78,6 +114,16 @@ test.each([
 
 test.each([
   ['GET', '/api'],
+  ['GET', '//api/users/current'],
+  ['GET', '/\\api/x'],
+  ['GET', '/%61pi/v1/x'],
+  ['GET', '/%2561pi/x'],
+  ['GET', '/api%2Fusers'],
+  ['GET', '//graphql'],
+  ['GET', '/%5Capi/x'],
+  ['GET', '/courses/%zz'],
+  ['GET', '/courses/%FF'],
+  ['GET', '/courses/%2525252541'],
   ['HEAD', '/api/'],
   ['GET', '/api/v1/orders'],
   ['POST', '/api/webhook'],
