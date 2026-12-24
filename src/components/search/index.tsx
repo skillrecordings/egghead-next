@@ -34,6 +34,9 @@ export type SearchNavigation = {
 
 type SearchProps = {
   navigation?: SearchNavigation
+  draftReset?: {query?: string}
+  navigating: React.RefObject<string | null>
+  onPresetChange: (preset: string) => void
   searchClient?: any
   searchState?: any
   instructor?: any
@@ -55,6 +58,9 @@ const ApplyNavigation = ({navigation}: Pick<SearchProps, 'navigation'>) => {
 const Search: FunctionComponent<React.PropsWithChildren<SearchProps>> = ({
   children = [],
   navigation,
+  draftReset,
+  navigating,
+  onPresetChange,
   searchClient,
   onSearchStateChange,
   searchState,
@@ -255,10 +261,15 @@ const Search: FunctionComponent<React.PropsWithChildren<SearchProps>> = ({
                   <div className="dark:bg-gray-900 bg-white sticky top-0 z-40 shadow-smooth flex items-center w-full border-b dark:border-white border-gray-900 dark:border-opacity-5 border-opacity-5">
                     <SearchBox
                       placeholder={searchBoxPlaceholder}
-                      navigation={navigation?.state}
+                      draftReset={draftReset}
+                      navigating={navigating}
                     />
                     <div className="border-l dark:border-gray-800 border-gray-100 flex items-center flex-shrink-0 space-x-2 flex-nowrap h-full">
-                      <PresetOptions navigation={navigation} />
+                      {/* PresetOptions must run before ApplyNavigation schedules the search. */}
+                      <PresetOptions
+                        navigation={navigation}
+                        onPresetChange={onPresetChange}
+                      />
                     </div>
                     <ApplyNavigation navigation={navigation} />
                   </div>

@@ -4,18 +4,7 @@ import {typesenseAdapter} from '@/pages/q/[[...all]]'
 import {twMerge} from 'tailwind-merge'
 import {useInstantSearch} from 'react-instantsearch'
 
-// URLs may select an existing preset, never supply a Typesense expression.
-const presetForSort = (sort?: string) => {
-  switch (sort) {
-    case 'popular':
-    case 'rating':
-    case 'most_watched':
-      return sort
-    case 'created':
-    default:
-      return 'created_at'
-  }
-}
+import {presetForSort} from '@/lib/search-url-state'
 
 const applyPreset = (preset: string) => {
   typesenseAdapter.updateConfiguration({
@@ -30,7 +19,9 @@ const applyPreset = (preset: string) => {
 const PresetOptions = ({
   classNames,
   navigation,
+  onPresetChange,
 }: {
+  onPresetChange?: (preset: string) => void
   classNames?: string
   navigation?: {sortBy?: string}
 }) => {
@@ -45,7 +36,7 @@ const PresetOptions = ({
   }, [])
   React.useEffect(() => {
     // Applying the address already schedules a search; don't refresh twice.
-    if (navigation) select(presetForSort(navigation.sortBy))
+    if (navigation?.sortBy) select(navigation.sortBy)
   }, [navigation, select])
   React.useEffect(
     () => () => {
@@ -65,7 +56,9 @@ const PresetOptions = ({
       )}
       value={value}
       onChange={(e) => {
-        select(e.target.value)
+        const preset = presetForSort(e.target.value)
+        select(preset)
+        onPresetChange?.(preset)
         refresh()
       }}
     >

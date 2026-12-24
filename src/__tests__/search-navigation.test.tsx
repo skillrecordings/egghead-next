@@ -191,6 +191,89 @@ test.each([
   },
 )
 
+test('a slow navigation cancels pending input and an error restores typing', async () => {
+  open('/q')
+  await waitFor(() => expect(search).toHaveBeenCalled())
+  const box = screen.getByPlaceholderText('Search for Anything')
+  const target = '/q?type=podcast'
+  jest.useFakeTimers()
+  try {
+    jest.mocked(router.replace).mockResolvedValue(true)
+    fireEvent.change(box, {target: {value: 'unfinished'}})
+    act(() => {
+      router.events.emit('routeChangeStart', target, {shallow: false})
+      jest.advanceTimersByTime(1500)
+    })
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(router.replace).not.toHaveBeenCalled()
+    act(() =>
+      router.events.emit('routeChangeError', new Error('cancelled'), target, {
+        shallow: false,
+      }),
+    )
+    fireEvent.change(box, {target: {value: 'resumed'}})
+    await act(async () => {
+      jest.advanceTimersByTime(1100)
+    })
+    expect(router.replace).toHaveBeenCalledWith('/q?q=resumed', undefined, {
+      shallow: true,
+    })
+    router.events.emit('routeChangeStart', target, {shallow: false})
+    fireEvent.change(box, {target: {value: 'too late'}})
+    act(() => {
+      jest.advanceTimersByTime(1100)
+    })
+    navigate(target)
+    expect(box).toHaveProperty('value', '')
+    expect(router.replace).toHaveBeenCalledTimes(1)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('an active link clears a draft without repeating the search', async () => {
+  open('/q?q=hooks&sortBy=popular')
+  await waitFor(() => expect(last()?.query).toBe('hooks'))
+  const count = search.mock.calls.length
+  const box = screen.getByPlaceholderText('Search for Anything')
+  fireEvent.change(box, {target: {value: 'unfinished'}})
+  navigate('/q?sortBy=popular&q=hooks')
+  expect(box).toHaveProperty('value', 'hooks')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(search).toHaveBeenCalledTimes(count)
+})
+
+test('links without sort keep Rating; an explicit sort alone triggers a new search', async () => {
+  open('/q')
+  await waitFor(() => expect(search).toHaveBeenCalled())
+  const menu = screen.getByRole('combobox')
+  fireEvent.change(menu, {target: {value: 'rating'}})
+  navigate('/q?type=article')
+  await waitFor(() => expect(last()?.facetFilters).toEqual([['type:article']]))
+  expect(menu).toHaveProperty('value', 'rating')
+  const count = search.mock.calls.length
+  navigate('/q?type=article&sortBy=created')
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(count + 1))
+  expect(menu).toHaveProperty('value', 'created_at')
+})
+
+test('removes backticks from address facets but not the search text', async () => {
+  open(
+    '/q/re%60act?q=%60code%60&type=pod%60cast&access_state=fr%60ee&instructors=kent-c-dod%60ds&tags=re%60dux',
+  )
+  await waitFor(() => expect(last()?.query).toBe('`code`'))
+  expect(last()?.facetFilters).toEqual(
+    expect.arrayContaining([
+      ['type:podcast'],
+      ['access_state:free'],
+      ['_tags:react', '_tags:redux'],
+      ['instructor_name:Kent C. Dodds'],
+    ]),
+  )
+})
+
 test('hard load applies query, facets, page and preset to the mounted search', async () => {
   open(
     '/q?q=hooks&type=podcast&access_state=free&sortBy=popular&page=2&tags=react&instructors=kent-c-dodds',

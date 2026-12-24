@@ -4,9 +4,14 @@ import useBreakpoint from '@/utils/breakpoints'
 import analytics from '@/utils/analytics'
 
 const CustomSearchBox: FunctionComponent<
-  React.PropsWithChildren<SearchBoxProps & {navigation?: {query?: string}}>
+  React.PropsWithChildren<
+    SearchBoxProps & {
+      draftReset?: {query?: string}
+      navigating: React.RefObject<string | null>
+    }
+  >
 > = (props) => {
-  const {navigation, ...boxProps} = props
+  const {draftReset, navigating, ...boxProps} = props
   const {placeholder = 'Search for Anything'} = boxProps
   const {query, refine} = useSearchBox(boxProps)
 
@@ -20,12 +25,12 @@ const CustomSearchBox: FunctionComponent<
   const [value, setValue] = React.useState<string>(query)
 
   React.useEffect(() => {
-    if (navigation) setValue(navigation.query ?? '')
+    if (draftReset) setValue(draftReset.query ?? '')
     return () => {
       clearTimeout(timer.current)
       clearTimeout(trackTimer.current)
     }
-  }, [navigation])
+  }, [draftReset])
 
   const {sm} = useBreakpoint()
 
@@ -39,7 +44,9 @@ const CustomSearchBox: FunctionComponent<
     const value = event.currentTarget.value
     clearTimeout(timer.current)
     clearTimeout(trackTimer.current)
-    timer.current = setTimeout(() => refine(value), 450)
+    timer.current = setTimeout(() => {
+      if (navigating.current === null) refine(value)
+    }, 450)
     trackTimer.current = setTimeout(() => {
       analytics.events.engagementSearchedWithQuery('search page', value)
     }, 1500)
