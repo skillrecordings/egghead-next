@@ -23,13 +23,30 @@ export const config = {
 
 const BETA_API = /^\/(?:api|graphql|\.well-known\/vercel\/flags)(?:\/|$)/i
 
+// Inspect nested escapes without changing the URL we send for ordinary pages.
+function isBetaPage(pathname: string) {
+  try {
+    for (let depth = 0; depth < 4; depth++) {
+      const decoded = decodeURIComponent(pathname)
+      // A literal percent from %25 (e.g. 100%-css) isn't another escape.
+      if (!/%[0-9a-f]{2}/i.test(decoded)) {
+        return !BETA_API.test(decoded.replace(/[\\/]+/g, '/'))
+      }
+      pathname = decoded
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
 export async function middleware(req: NextRequest) {
   // Match the Host header Next uses for routing, not the internal server URL.
   const host = req.headers.get('host') ?? req.nextUrl.host
   if (/^beta\.egghead\.io(?::\d+)?$/i.test(host)) {
     const headers = {'Cache-Control': 'no-store'}
     const {pathname, search} = req.nextUrl
-    if (BETA_API.test(pathname) || !['GET', 'HEAD'].includes(req.method)) {
+    if (!['GET', 'HEAD'].includes(req.method) || !isBetaPage(pathname)) {
       return new NextResponse(null, {status: 410, headers})
     }
 

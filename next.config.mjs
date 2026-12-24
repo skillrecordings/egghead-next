@@ -89,6 +89,14 @@ const IMAGE_HOST_DOMAINS = compact([
   },
 ]);
 
+// Config redirects run before middleware, including /api/v1 and /graphql.
+export function excludeBeta(rule) {
+  return {
+    ...rule,
+    missing: [...(rule.missing ?? []), {type: 'host', value: 'beta\\.egghead\\.io'}],
+  };
+}
+
 const nextConfig = {
   transpilePackages: ['unist-util-visit', 'react-tweet'],
   reactStrictMode: true,
@@ -107,11 +115,7 @@ const nextConfig = {
       ...searchRoutes,
       ...instructorRoutes,
       ...learnRoutes,
-    ].map((rule) => ({
-      ...rule,
-      // Config redirects run before middleware, including /api/v1 and /graphql.
-      missing: [...(rule.missing ?? []), {type: 'host', value: 'beta\\.egghead\\.io'}],
-    }));
+    ].map(excludeBeta);
   },
   async rewrites() {
     return [
