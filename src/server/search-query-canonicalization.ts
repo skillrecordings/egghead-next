@@ -180,6 +180,14 @@ const appendPassthroughSearchParams = ({
   }
 }
 
+// A redirect can arrive with reordered keys. Stable sort keeps repeated values
+// in order; sort copies so neither the request nor the Location header changes.
+const comparableQuery = (params: URLSearchParams) => {
+  const copy = new URLSearchParams(params)
+  copy.sort()
+  return copy.toString()
+}
+
 export function getCanonicalSearchQueryRedirect(
   req: NextRequest,
 ): NextResponse | null {
@@ -197,7 +205,7 @@ export function getCanonicalSearchQueryRedirect(
 
   if (
     destination.pathname === pathname &&
-    destination.search === req.nextUrl.search
+    comparableQuery(destination.searchParams) === comparableQuery(searchParams)
   ) {
     return null
   }
