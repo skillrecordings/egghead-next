@@ -1,4 +1,5 @@
 import UserLayout from '@/components/pages/user/components/user-layout'
+import {redirect} from 'next/navigation'
 import {getAccountViewer} from './account-viewer'
 import {Providers} from '../providers'
 import ServerHeaderShell from '@/components/app/header/server-header-shell'
@@ -12,6 +13,8 @@ export default async function UserPageLayout({
   children: React.ReactNode
 }) {
   const viewer = await getAccountViewer()
+  // The client viewer gate hides child redirects when Rails refuses a login.
+  if (viewer.status === 'guest') redirect('/login')
   const user = viewer.status === 'member' ? viewer.user : undefined
 
   const isTeamAccountOwner = user?.memberships?.some(

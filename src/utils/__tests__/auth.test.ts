@@ -405,6 +405,15 @@ describe('Auth.setSession cookie readback', () => {
   const steps = () =>
     sendBeacon.mock.calls.map(([, body]: any) => JSON.parse(body).step)
 
+  test('signing in replaces a refused login in both stores', async () => {
+    seedSession('refused-fixture')
+    mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
+    const fresh = 'replacement-fixture'
+    await new Auth().setSession(fresh, '7200')
+    expect(mockCookieStore.get(ACCESS_TOKEN_KEY) === fresh).toBe(true)
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY) === fresh).toBe(true)
+  })
+
   test('reports set then refresh_ok without sending the token', async () => {
     mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
 
