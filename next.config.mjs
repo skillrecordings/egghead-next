@@ -317,6 +317,57 @@ const contentIndexRoutes = [
     destination: `${searchUrlRoot}?type=article`,
     permanent: true,
   },
+  // Only the open-source article has an exact replacement. Keep search fallbacks temporary.
+  {
+    source: `/articles/new-to-angularjs-start-learning-here`,
+    destination: `${searchUrlRoot}/angularjs`,
+    permanent: false,
+  },
+  {
+    source: `/articles/recording-a-great-coding-screencast`,
+    destination: `${searchUrlRoot}?q=screencast`,
+    permanent: false,
+  },
+  {
+    source: `/articles/an-introduction-to-the-angularjs-directive-part-1`,
+    destination: `${searchUrlRoot}/angularjs`,
+    permanent: false,
+  },
+  {
+    source: `/articles/gentle-introduction-to-the-react-flux-architecture`,
+    destination: `${searchUrlRoot}/flux`,
+    permanent: false,
+  },
+  {
+    source: `/articles/angularjs-core-services-directive-definition-object-and-ui-router-cheat-sheets`,
+    destination: `${searchUrlRoot}/angularjs`,
+    permanent: false,
+  },
+  {
+    source: `/articles/get-started-contributing-to-javascript-open-source`,
+    destination: `/get-started-contributing-to-java-script-open-source~wxufb`,
+    permanent: true,
+  },
+  {
+    source: `/articles/mastering-react-on-egghead-io`,
+    destination: `${searchUrlRoot}/react`,
+    permanent: false,
+  },
+  {
+    source: `/articles/comparing-callbags-to-rxjs-for-reactive-programming`,
+    destination: `${searchUrlRoot}/rxjs`,
+    permanent: false,
+  },
+  {
+    source: `/articles/async-actions-with-redux-sagas`,
+    destination: `${searchUrlRoot}/redux`,
+    permanent: false,
+  },
+  {
+    source: `/articles/what-is-state-why-do-i-need-to-manage-it`,
+    destination: `${searchUrlRoot}?q=state+management&sortBy=popular`,
+    permanent: false,
+  },
   {
     source: `/blog`,
     destination: `${searchUrlRoot}?type=article`,
