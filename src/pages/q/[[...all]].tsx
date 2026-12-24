@@ -27,6 +27,7 @@ import Link from 'next/link'
 import {HOT_SEARCH_PATHS} from '@/lib/hot-search-paths'
 import {
   getSearchStateFromUrlParts,
+  presetForSort,
   isLowCardinalitySearchPath,
 } from '@/lib/search-url-state'
 import {withHeaderBannerStaticProps} from '@/server/with-header-banner-props'
@@ -123,16 +124,26 @@ const SearchIndex: any = ({
 
   const [navigation, setNavigation] = React.useState<SearchNavigation>()
   const writing = React.useRef<string | null>(null)
-  const initialState = React.useRef(initialSearchState)
+  const navigating = React.useRef<string | null>(null)
+  const [draftReset, setDraftReset] = React.useState<{query?: string}>()
+  const applied = React.useRef({
+    href: createUrl(initialSearchState),
+    preset: 'created_at',
+  })
 
   React.useEffect(() => {
-    const readAddress = (initial: boolean) => {
+    const readAddress = () => {
       const url = new URL(window.location.href)
+      if (url.pathname !== '/q' && !url.pathname.startsWith('/q/')) return
       const next = getSearchStateFromUrlParts(url)
-      if (!initial || createUrl(next) !== createUrl(initialState.current)) {
-        // sortBy names an adapter preset, not an InstantSearch index.
-        const {sortBy, ...state} = next
-        setNavigation({state, sortBy})
+      // A click on the current results still discards unsubmitted text.
+      setDraftReset({query: next.query})
+      const {sortBy, ...state} = next
+      const preset = sortBy ? presetForSort(sortBy) : applied.current.preset
+      const href = createUrl(state)
+      if (href !== applied.current.href || preset !== applied.current.preset) {
+        applied.current = {href, preset}
+        setNavigation({state, sortBy: preset})
         setSearchState(state)
       }
       setNoIndex(
@@ -142,20 +153,29 @@ const SearchIndex: any = ({
         }),
       )
     }
-    const start = (url: string, {shallow}: {shallow: boolean}) => {
-      if (!shallow || writing.current !== searchAddress(url))
-        clearTimeout(debouncedState.current)
+    const ownWrite = (url: string, {shallow}: {shallow: boolean}) =>
+      shallow && writing.current === searchAddress(url)
+    const start = (url: string, options: {shallow: boolean}) => {
+      if (ownWrite(url, options)) return
+      navigating.current = url
+      clearTimeout(debouncedState.current)
     }
-    const complete = (url: string, {shallow}: {shallow: boolean}) => {
+    const failed = (_error: unknown, url: string) => {
+      if (navigating.current === url) navigating.current = null
+    }
+    const complete = (url: string, options: {shallow: boolean}) => {
       // Back/forward can restore shallow entries too. Ignore only our own replace.
-      if (shallow && writing.current === searchAddress(url)) return
-      readAddress(false)
+      if (ownWrite(url, options)) return
+      navigating.current = null
+      readAddress()
     }
-    readAddress(true)
+    readAddress()
+    singletonRouter.events.on('routeChangeError', failed)
     singletonRouter.events.on('routeChangeStart', start)
     singletonRouter.events.on('routeChangeComplete', complete)
     return () => {
       clearTimeout(debouncedState.current)
+      singletonRouter.events.off('routeChangeError', failed)
       singletonRouter.events.off('routeChangeStart', start)
       singletonRouter.events.off('routeChangeComplete', complete)
     }
@@ -204,14 +224,17 @@ const SearchIndex: any = ({
   const onSearchStateChange = async (state: any) => {
     clearTimeout(debouncedState.current)
 
+    if (navigating.current !== null) return
     state.setUiState(state.uiState)
     const searchState = state.uiState[TYPESENSE_COLLECTION_NAME]
     // setIndexUiState passes this exact object back through onStateChange.
     // Only user edits should write the address, never a navigation replay.
     if (searchState !== navigation?.state) {
+      const href = createUrl(searchState)
+      applied.current.href = href
       setSearchState(searchState)
       debouncedState.current = setTimeout(() => {
-        const href: string = createUrl(searchState)
+        if (navigating.current !== null) return
         setNoIndex(
           shouldNoIndexSearchPage({
             href,
@@ -273,6 +296,11 @@ const SearchIndex: any = ({
         {...defaultProps}
         {...customProps}
         navigation={navigation}
+        draftReset={draftReset}
+        navigating={navigating}
+        onPresetChange={(preset) => {
+          applied.current.preset = preset
+        }}
         instructor={instructor}
         onSearchStateChange={onSearchStateChange}
       />

@@ -5,6 +5,19 @@ import {
   isCanonicalSearchBrowseState,
 } from '@/lib/search-url-builder'
 
+// URLs may select an existing preset, never supply a Typesense expression.
+export const presetForSort = (sort?: string) => {
+  switch (sort) {
+    case 'popular':
+    case 'rating':
+    case 'most_watched':
+      return sort
+    case 'created':
+    default:
+      return 'created_at'
+  }
+}
+
 export const SEARCH_QUERY_PARAM_KEYS = [
   'q',
   'type',

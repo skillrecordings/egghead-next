@@ -4,7 +4,7 @@ import get from 'lodash/get'
 import qs from 'query-string'
 import nameToSlug from './name-to-slug'
 import humanize from 'humanize-list'
-import {first, pickBy, isEmpty, isUndefined} from 'lodash'
+import {pickBy, isEmpty} from 'lodash'
 import {normalizeInstructorSlug} from './instructor-slug-aliases'
 
 export const CREATOR_DELINIATOR = 'resources-by'
@@ -30,7 +30,7 @@ const toTitleCase = (name: string) => {
 const tagsForPath = (path: string) => {
   const [tagsString] = path?.split(`-${CREATOR_DELINIATOR}-`) ?? []
 
-  if (isUndefined(tagsString)) return []
+  if (!tagsString) return []
   if (tagsString.startsWith(CREATOR_DELINIATOR)) return []
 
   return tagsString.split('-and-').sort()
@@ -146,7 +146,11 @@ export type QueryReturnType = {
   }
 }
 
-const splitCsv = (value?: string) => value?.split(',').filter(Boolean) ?? []
+// The search adapter quotes facet values with backticks. Keep them out
+// of address-supplied facets, not out of the user's free-text query.
+const cleanFacet = (value: string) => value.replace(/`/g, '')
+const splitCsv = (value?: string) =>
+  value?.split(',').map(cleanFacet).filter(Boolean) ?? []
 
 const unique = <T>(values: T[] = []) => Array.from(new Set(values))
 
@@ -190,7 +194,7 @@ export const parseUrl = (query: InitialQueryType): QueryReturnType => {
     }) as QueryReturnType
   }
 
-  const firstPath: string = first(query.all) as string
+  const firstPath = cleanFacet(query.all?.[0] ?? '')
 
   const instructors = unique([
     ...(instructorsForPath(firstPath) ?? []),
