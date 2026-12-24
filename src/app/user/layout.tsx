@@ -1,7 +1,5 @@
 import UserLayout from '@/components/pages/user/components/user-layout'
-import {ACCESS_TOKEN_KEY} from '@/utils/auth'
-import {cookies} from 'next/headers'
-import fetchEggheadUser from '@/api/egghead/users/from-token'
+import {getAccountViewer} from './account-viewer'
 import {Providers} from '../providers'
 import ServerHeaderShell from '@/components/app/header/server-header-shell'
 import Main from '@/components/app/app-main'
@@ -13,10 +11,8 @@ export default async function UserPageLayout({
 }: {
   children: React.ReactNode
 }) {
-  const cookieStore = await cookies()
-  const eggheadToken = cookieStore?.get(ACCESS_TOKEN_KEY ?? '')?.value ?? ''
-
-  const user = await fetchEggheadUser(eggheadToken, false)
+  const viewer = await getAccountViewer()
+  const user = viewer.status === 'member' ? viewer.user : undefined
 
   const isTeamAccountOwner = user?.memberships?.some(
     (membership: {owner: {email: string}; status: string}) => {
