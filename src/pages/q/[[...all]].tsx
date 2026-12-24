@@ -88,6 +88,13 @@ const getInstructorSlugFromInstructorList = (instructors: string[]) => {
   return nameToSlug(first(instructors) as string).toLowerCase()
 }
 
+// Next can reserialize a shallow write (e.g. + as %20) in route events.
+const searchAddress = (href: string) => {
+  const url = new URL(href, window.location.origin)
+  url.searchParams.sort()
+  return url.pathname + '?' + url.searchParams.toString()
+}
+
 type SearchIndexProps = {
   error: string
   initialSearchState: any
@@ -136,12 +143,12 @@ const SearchIndex: any = ({
       )
     }
     const start = (url: string, {shallow}: {shallow: boolean}) => {
-      if (!shallow || writing.current !== url)
+      if (!shallow || writing.current !== searchAddress(url))
         clearTimeout(debouncedState.current)
     }
     const complete = (url: string, {shallow}: {shallow: boolean}) => {
       // Back/forward can restore shallow entries too. Ignore only our own replace.
-      if (shallow && writing.current === url) return
+      if (shallow && writing.current === searchAddress(url)) return
       readAddress(false)
     }
     readAddress(true)
@@ -212,11 +219,12 @@ const SearchIndex: any = ({
           }),
         )
 
-        writing.current = href
+        const address = searchAddress(href)
+        writing.current = address
         singletonRouter
           .replace(href, undefined, {shallow: true})
           .finally(() => {
-            if (writing.current === href) writing.current = null
+            if (writing.current === address) writing.current = null
           })
       }, 500)
     }

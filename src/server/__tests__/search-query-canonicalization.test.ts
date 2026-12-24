@@ -1,9 +1,19 @@
 import {NextRequest} from 'next/server'
+import {createUrl} from '@/lib/search-url-builder'
 import {getCanonicalSearchQueryRedirect} from '../search-query-canonicalization'
 
 const origin = 'https://egghead.io'
 const redirect = (path: string) =>
   getCanonicalSearchQueryRedirect(new NextRequest(new URL(path, origin)))
+
+test.each(['c#', 'c++', 'R&D', '100% css', '"exact match"', 'café', 'a=b'])(
+  'accepts the search writer output for %s without redirecting',
+  (query) => {
+    const path = createUrl({query})
+    expect(path).toBe('/q?' + new URLSearchParams({q: query}))
+    expect(redirect(path)).toBeNull()
+  },
+)
 
 const canonical = [
   '/q?tags=react&type=lesson',

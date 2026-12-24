@@ -3,7 +3,7 @@ import React from 'react'
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import router from 'next/router'
 import SearchPage, {typesenseAdapter} from '@/pages/q/[[...all]]'
-import {parseUrl} from '@/lib/search-url-builder'
+import {createUrl, parseUrl} from '@/lib/search-url-builder'
 
 jest.mock('instantsearch.css/themes/algolia-min.css', () => ({}))
 jest.mock('ai', () => ({AbstractChat: class {}}), {virtual: true})
@@ -131,38 +131,65 @@ test('only dropdown presets reach the adapter and an unknown sort resets to defa
   )
 })
 
-test('an in-flight shallow write does not reset a newer draft or steal focus', async () => {
-  open('/q')
-  await waitFor(() => expect(search).toHaveBeenCalled())
-  const box = screen.getByPlaceholderText('Search for Anything')
-  box.focus()
-  jest.useFakeTimers()
-  try {
-    jest.mocked(router.replace).mockImplementationOnce(async (url) => {
-      navigate(String(url), true)
-      return true
-    })
-    fireEvent.change(box, {target: {value: 'hooks'}})
-    act(() => {
-      jest.advanceTimersByTime(650)
-    })
-    fireEvent.change(box, {target: {value: 'hooks example'}})
-    await act(async () => {
-      jest.advanceTimersByTime(300)
-    })
-    expect(router.replace).toHaveBeenCalledTimes(1)
-    expect(document.activeElement).toBe(box)
-    expect(box).toHaveProperty('value', 'hooks example')
+test.each(['c#', 'c++', 'R&D', '100% css', '"exact match"', 'café', 'a=b'])(
+  '%s survives sharing and returning through history',
+  async (query) => {
+    const href = createUrl({query})
+    open(href)
+    const box = screen.getByPlaceholderText('Search for Anything')
+    await waitFor(() => expect(last()?.query).toBe(query))
+    expect(box).toHaveProperty('value', query)
     navigate('/q?type=article')
-    expect(box).toHaveProperty('value', '')
-    act(() => {
-      jest.advanceTimersByTime(1500)
-    })
-    expect(router.replace).toHaveBeenCalledTimes(1)
-  } finally {
-    jest.useRealTimers()
-  }
-})
+    await waitFor(() =>
+      expect(last()?.facetFilters).toEqual([['type:article']]),
+    )
+    navigate(href, true)
+    await waitFor(() => expect(last()?.query).toBe(query))
+    expect(box).toHaveProperty('value', query)
+  },
+)
+
+test.each([
+  ['"exact match"', '/q?q=%22exact%20match%22'],
+  ['café', '/q?q=caf%c3%a9'],
+])(
+  'a shallow write for %s preserves a newer draft and focus',
+  async (query, encoded) => {
+    open('/q')
+    await waitFor(() => expect(search).toHaveBeenCalled())
+    const box = screen.getByPlaceholderText('Search for Anything')
+    box.focus()
+    jest.useFakeTimers()
+    try {
+      jest.mocked(router.replace).mockImplementationOnce(async (url) => {
+        expect(
+          new URL(String(url), window.location.href).searchParams.get('q'),
+        ).toBe(query)
+        navigate(encoded, true)
+        return true
+      })
+      fireEvent.change(box, {target: {value: query}})
+      act(() => {
+        jest.advanceTimersByTime(650)
+      })
+      fireEvent.change(box, {target: {value: query + ' example'}})
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(router.replace).toHaveBeenCalledTimes(1)
+      expect(document.activeElement).toBe(box)
+      expect(box).toHaveProperty('value', query + ' example')
+      navigate('/q?type=article')
+      expect(box).toHaveProperty('value', '')
+      act(() => {
+        jest.advanceTimersByTime(1500)
+      })
+      expect(router.replace).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
 
 test('hard load applies query, facets, page and preset to the mounted search', async () => {
   open(

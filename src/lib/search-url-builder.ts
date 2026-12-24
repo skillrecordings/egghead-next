@@ -99,7 +99,8 @@ export const createUrl = (searchState: {
 
   const queryString = qs.stringify(
     {
-      q: query ? `${query.split(' ').join('+')}` : undefined,
+      // The other fields keep their existing CSV spelling (encode: false).
+      q: query ? encodeURIComponent(query).replace(/%20/g, '+') : undefined,
       type: type ? type.join(',') : undefined,
       access_state: access_state ? access_state.join(',') : undefined,
       sortBy,
@@ -201,7 +202,8 @@ export const parseUrl = (query: InitialQueryType): QueryReturnType => {
   const access_state: string[] = splitCsv(query.access_state)
 
   return pickBy({
-    query: query?.q?.replace('+', ' '),
+    // URLSearchParams has already decoded spaces and literal plus signs.
+    query: query.q,
     sortBy: query.sortBy,
     page: query.page,
     refinementList: pickBy({
