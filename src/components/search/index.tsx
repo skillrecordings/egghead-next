@@ -6,7 +6,13 @@ import Stats from './stats'
 import SearchBox from './search-box'
 import RefinementList from './refinement-list'
 import Pagination from './pagination'
-import {Configure, InstantSearch, ClearRefinements} from 'react-instantsearch'
+import {
+  Configure,
+  InstantSearch,
+  ClearRefinements,
+  useInstantSearch,
+} from 'react-instantsearch'
+import type {QueryReturnType} from '@/lib/search-url-builder'
 import {get, isEmpty} from 'lodash'
 import {useToggle} from 'react-use'
 import config from '@/lib/config'
@@ -21,7 +27,13 @@ import analytics from '@/utils/analytics'
 import {TYPESENSE_COLLECTION_NAME} from '@/utils/typesense'
 import PresetOptions from './components/preset-options'
 
+export type SearchNavigation = {
+  state: Omit<QueryReturnType, 'sortBy'>
+  sortBy?: string
+}
+
 type SearchProps = {
+  navigation?: SearchNavigation
   searchClient?: any
   searchState?: any
   instructor?: any
@@ -30,8 +42,19 @@ type SearchProps = {
 
 const queryClient = new QueryClient()
 
+// initialUiState is read only once. Replace rather than merge so omitted
+// refinements disappear when moving between two addresses on the same page.
+const ApplyNavigation = ({navigation}: Pick<SearchProps, 'navigation'>) => {
+  const {setIndexUiState} = useInstantSearch()
+  React.useEffect(() => {
+    if (navigation) setIndexUiState(navigation.state)
+  }, [navigation, setIndexUiState])
+  return null
+}
+
 const Search: FunctionComponent<React.PropsWithChildren<SearchProps>> = ({
   children = [],
+  navigation,
   searchClient,
   onSearchStateChange,
   searchState,
@@ -230,10 +253,14 @@ const Search: FunctionComponent<React.PropsWithChildren<SearchProps>> = ({
                 <main className="col-span-10 flex flex-col w-full relative dark:bg-gray-900 bg-gray-50">
                   {isEmpty(instructor) && <h1 className="hidden">Search</h1>}
                   <div className="dark:bg-gray-900 bg-white sticky top-0 z-40 shadow-smooth flex items-center w-full border-b dark:border-white border-gray-900 dark:border-opacity-5 border-opacity-5">
-                    <SearchBox placeholder={searchBoxPlaceholder} />
+                    <SearchBox
+                      placeholder={searchBoxPlaceholder}
+                      navigation={navigation?.state}
+                    />
                     <div className="border-l dark:border-gray-800 border-gray-100 flex items-center flex-shrink-0 space-x-2 flex-nowrap h-full">
-                      <PresetOptions />
+                      <PresetOptions navigation={navigation} />
                     </div>
+                    <ApplyNavigation navigation={navigation} />
                   </div>
                   <NoSearchResults searchQuery={searchState?.query ?? ''} />
 
