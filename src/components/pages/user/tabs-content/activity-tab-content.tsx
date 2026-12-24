@@ -1,5 +1,4 @@
 'use client'
-import {use} from 'react'
 
 import {
   CompletedCourses,
@@ -10,13 +9,10 @@ import {ItemWrapper} from '@/components/pages/user/components/widget-wrapper'
 
 const ActivityTabContent: React.FC<
   React.PropsWithChildren<{
-    completedCoursesLoader: Promise<any>
-    userProgressLoader: Promise<any>
+    completeCourses: any[]
+    userProgress: any
   }>
-> = ({completedCoursesLoader, userProgressLoader}) => {
-  const {completeCourses} = use(completedCoursesLoader)
-  const userProgress = use(userProgressLoader)
-
+> = ({completeCourses, userProgress}) => {
   const completedCourseCount = completeCourses?.length ?? 0
 
   const learnerStatsData = {

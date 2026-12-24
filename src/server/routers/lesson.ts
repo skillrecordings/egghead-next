@@ -20,7 +20,7 @@ export const lessonRouter = router({
       const {tag, currentLessonSlug} = input
 
       try {
-        let data = await loadAssociatedLessonsByTag(tag)
+        const data = await loadAssociatedLessonsByTag(tag, ctx.userToken)
         const filteredData = currentLessonSlug
           ? data.filter(
               (lesson: {slug: string}) => lesson.slug !== currentLessonSlug,

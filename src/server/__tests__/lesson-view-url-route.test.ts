@@ -4,7 +4,7 @@
  */
 import {NextRequest} from 'next/server'
 import superjson from 'superjson'
-import {loadLessonViewUrl} from '@/lib/lessons'
+import {loadAssociatedLessonsByTag, loadLessonViewUrl} from '@/lib/lessons'
 import {ACCESS_TOKEN_KEY} from '@/utils/auth'
 
 jest.mock('@/server/prisma', () => ({prisma: {}}))
@@ -87,6 +87,21 @@ test('without the cookie it passes no token and returns no URL', async () => {
     slug: 'some-lesson',
     lesson_view_url: null,
   })
+})
+
+test('associated lesson completion uses the viewer and stays private', async () => {
+  const input = encodeURIComponent(batchBody({tag: 'react'}))
+  const res = await GET(
+    new NextRequest(
+      `http://localhost/api/trpc/lesson.getAssociatedLessonsByTag?batch=1&input=${input}`,
+      {headers: {cookie: `${ACCESS_TOKEN_KEY}=${TEST_TOKEN}`}},
+    ),
+  )
+  expect(res.status).toBe(200)
+  expect(res.headers.get('cache-control')).toBe('private, no-store')
+  expect(
+    jest.mocked(loadAssociatedLessonsByTag).mock.calls[0][1] === TEST_TOKEN,
+  ).toBe(true)
 })
 
 test('the per-user response carries no cacheable Cache-Control header', async () => {
