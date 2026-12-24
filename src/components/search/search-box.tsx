@@ -1,20 +1,31 @@
 import React, {FunctionComponent} from 'react'
 import {useSearchBox, SearchBoxProps} from 'react-instantsearch'
-import {track} from '@/utils/analytics'
 import useBreakpoint from '@/utils/breakpoints'
 import analytics from '@/utils/analytics'
 
 const CustomSearchBox: FunctionComponent<
-  React.PropsWithChildren<SearchBoxProps>
+  React.PropsWithChildren<SearchBoxProps & {navigation?: {query?: string}}>
 > = (props) => {
-  const {placeholder = 'Search for Anything'} = props
-  const {query, refine} = useSearchBox(props)
+  const {navigation, ...boxProps} = props
+  const {placeholder = 'Search for Anything'} = boxProps
+  const {query, refine} = useSearchBox(boxProps)
 
-  const [timerId, setTimerId] = React.useState<NodeJS.Timeout | null>()
-  const [trackTimerId, setTrackTimerId] =
-    React.useState<NodeJS.Timeout | null>()
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
+  const trackTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
 
   const [value, setValue] = React.useState<string>(query)
+
+  React.useEffect(() => {
+    if (navigation) setValue(navigation.query ?? '')
+    return () => {
+      clearTimeout(timer.current)
+      clearTimeout(trackTimer.current)
+    }
+  }, [navigation])
 
   const {sm} = useBreakpoint()
 
@@ -26,20 +37,12 @@ const CustomSearchBox: FunctionComponent<
 
   const onChangeDebounced = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.currentTarget.value
-    if (timerId) clearTimeout(timerId)
-    if (trackTimerId) clearTimeout(trackTimerId)
-
-    setTimerId(
-      setTimeout(() => {
-        refine(value)
-      }, 450),
-    )
-
-    setTrackTimerId(
-      setTimeout(() => {
-        analytics.events.engagementSearchedWithQuery('search page', value)
-      }, 1500),
-    )
+    clearTimeout(timer.current)
+    clearTimeout(trackTimer.current)
+    timer.current = setTimeout(() => refine(value), 450)
+    trackTimer.current = setTimeout(() => {
+      analytics.events.engagementSearchedWithQuery('search page', value)
+    }, 1500)
 
     setValue(value)
   }

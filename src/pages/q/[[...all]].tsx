@@ -1,7 +1,7 @@
 import * as React from 'react'
 import singletonRouter from 'next/router'
 import Image from 'next/image'
-import Search from '@/components/search'
+import Search, {type SearchNavigation} from '@/components/search'
 import {NextSeo} from 'next-seo'
 import {GetStaticPaths, GetStaticProps} from 'next'
 import {withStaticPropsLogging} from '@/lib/logging'
@@ -108,28 +108,51 @@ const SearchIndex: any = ({
   const [searchState, setSearchState] = React.useState(initialSearchState)
   const [instructor, setInstructor] = React.useState(initialInstructor)
   const [noIndex, setNoIndex] = React.useState(noIndexInitial)
-  const debouncedState = React.useRef<any>(null)
+  const debouncedState = React.useRef<
+    ReturnType<typeof setTimeout> | undefined
+  >(undefined)
   const instructorCache = React.useRef<Map<string, any>>(new Map())
   const lastInstructorSlug = React.useRef<string | null>(null)
 
+  const [navigation, setNavigation] = React.useState<SearchNavigation>()
+  const writing = React.useRef<string | null>(null)
+  const initialState = React.useRef(initialSearchState)
+
   React.useEffect(() => {
-    const currentUrl = new URL(window.location.href)
-    const currentSearchState = getSearchStateFromUrlParts({
-      pathname: currentUrl.pathname,
-      searchParams: currentUrl.searchParams,
-    })
-
-    if (createUrl(currentSearchState) !== createUrl(initialSearchState)) {
-      setSearchState(currentSearchState)
+    const readAddress = (initial: boolean) => {
+      const url = new URL(window.location.href)
+      const next = getSearchStateFromUrlParts(url)
+      if (!initial || createUrl(next) !== createUrl(initialState.current)) {
+        // sortBy names an adapter preset, not an InstantSearch index.
+        const {sortBy, ...state} = next
+        setNavigation({state, sortBy})
+        setSearchState(state)
+      }
+      setNoIndex(
+        shouldNoIndexSearchPage({
+          href: url.pathname + url.search,
+          searchState: next,
+        }),
+      )
     }
-
-    setNoIndex(
-      shouldNoIndexSearchPage({
-        href: `${currentUrl.pathname}${currentUrl.search}`,
-        searchState: currentSearchState,
-      }),
-    )
-  }, [initialSearchState])
+    const start = (url: string, {shallow}: {shallow: boolean}) => {
+      if (!shallow || writing.current !== url)
+        clearTimeout(debouncedState.current)
+    }
+    const complete = (url: string, {shallow}: {shallow: boolean}) => {
+      // Back/forward can restore shallow entries too. Ignore only our own replace.
+      if (shallow && writing.current === url) return
+      readAddress(false)
+    }
+    readAddress(true)
+    singletonRouter.events.on('routeChangeStart', start)
+    singletonRouter.events.on('routeChangeComplete', complete)
+    return () => {
+      clearTimeout(debouncedState.current)
+      singletonRouter.events.off('routeChangeStart', start)
+      singletonRouter.events.off('routeChangeComplete', complete)
+    }
+  }, [])
 
   if (error) {
     return (
@@ -174,7 +197,29 @@ const SearchIndex: any = ({
   const onSearchStateChange = async (state: any) => {
     clearTimeout(debouncedState.current)
 
-    const searchState = {...state.uiState[TYPESENSE_COLLECTION_NAME]}
+    state.setUiState(state.uiState)
+    const searchState = state.uiState[TYPESENSE_COLLECTION_NAME]
+    // setIndexUiState passes this exact object back through onStateChange.
+    // Only user edits should write the address, never a navigation replay.
+    if (searchState !== navigation?.state) {
+      setSearchState(searchState)
+      debouncedState.current = setTimeout(() => {
+        const href: string = createUrl(searchState)
+        setNoIndex(
+          shouldNoIndexSearchPage({
+            href,
+            searchState,
+          }),
+        )
+
+        writing.current = href
+        singletonRouter
+          .replace(href, undefined, {shallow: true})
+          .finally(() => {
+            if (writing.current === href) writing.current = null
+          })
+      }, 500)
+    }
 
     const instructors = getInstructorsFromSearchState(searchState)
 
@@ -189,7 +234,8 @@ const SearchIndex: any = ({
           try {
             const loaded = await loadInstructor(instructorSlug)
             instructorCache.current.set(instructorSlug, loaded)
-            setInstructor(loaded)
+            if (lastInstructorSlug.current === instructorSlug)
+              setInstructor(loaded)
           } catch (error) {}
         }
       }
@@ -197,23 +243,6 @@ const SearchIndex: any = ({
       lastInstructorSlug.current = null
       setInstructor(null)
     }
-
-    debouncedState.current = setTimeout(() => {
-      const href: string = createUrl(searchState)
-      setNoIndex(
-        shouldNoIndexSearchPage({
-          href,
-          searchState,
-        }),
-      )
-
-      singletonRouter.replace(href, undefined, {
-        shallow: true,
-      })
-    }, 500)
-
-    state.setUiState(state.uiState)
-    setSearchState(searchState)
   }
 
   const customProps = {
@@ -235,6 +264,7 @@ const SearchIndex: any = ({
       <Search
         {...defaultProps}
         {...customProps}
+        navigation={navigation}
         instructor={instructor}
         onSearchStateChange={onSearchStateChange}
       />
