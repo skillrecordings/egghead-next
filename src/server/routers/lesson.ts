@@ -4,7 +4,7 @@ import {
   loadAssociatedLessonsByTag,
   loadLesson,
   loadLessonViewUrl,
-  isGraphQL403,
+  graphQLErrorStatus,
 } from '@/lib/lessons'
 import {logEvent} from '@/utils/structured-log'
 
@@ -19,23 +19,33 @@ export const lessonRouter = router({
     .query(async ({input, ctx}) => {
       const {tag, currentLessonSlug} = input
 
-      try {
-        let data = await loadAssociatedLessonsByTag(tag)
-        const filteredData = currentLessonSlug
-          ? data.filter(
+      const load = async (token?: string) => {
+        const lessons = await loadAssociatedLessonsByTag(tag, token)
+        return currentLessonSlug
+          ? lessons.filter(
               (lesson: {slug: string}) => lesson.slug !== currentLessonSlug,
             )
-          : data
+          : lessons
+      }
 
-        return filteredData
-      } catch (e) {
-        if (isGraphQL403(e)) {
-          logEvent('warn', 'lesson.getAssociatedLessonsByTag.403_fallback', {
-            tag,
+      if (ctx.userToken) {
+        try {
+          return await load(ctx.userToken)
+        } catch (error) {
+          const status = graphQLErrorStatus(error)
+          if (status !== 401 && status !== 403) throw error
+          logEvent('warn', 'lesson.associated.retry_anonymous', {
+            http_status: status,
           })
-          return []
         }
-        throw e
+      }
+
+      try {
+        return await load()
+      } catch (error) {
+        if (graphQLErrorStatus(error) !== 403) throw error
+        logEvent('warn', 'lesson.getAssociatedLessonsByTag.403_fallback', {tag})
+        return []
       }
     }),
   // Per-viewer view-tracking URL. Kept separate from getLessonbySlug so the

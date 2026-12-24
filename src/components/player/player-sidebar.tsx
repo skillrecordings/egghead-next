@@ -9,6 +9,8 @@ import Link from '@/components/link'
 import Image from 'next/legacy/image'
 import {GenericErrorBoundary} from '../generic-error-boundary'
 import {trpc} from '@/app/_trpc/client'
+import {useQuery} from '@tanstack/react-query'
+import {useViewer} from '@/context/viewer-context'
 
 const notesEnabled = process.env.NEXT_PUBLIC_NOTES_ENABLED === 'true'
 
@@ -131,6 +133,26 @@ export function normalizeCourseForSidebar(fullCourse: any) {
   }
 }
 
+// Completion belongs to one viewer. Partition the local query cache without
+// putting a viewer identifier in the request or prefetching it at build time.
+export function useAssociatedLessons(
+  tag: string | undefined,
+  currentLessonSlug: string,
+) {
+  const {viewer, loading} = useViewer()
+  const {client} = trpc.useContext()
+  return useQuery({
+    queryKey: ['associatedLessons', tag, currentLessonSlug, viewer?.id ?? null],
+    enabled: typeof window !== 'undefined' && !loading && Boolean(tag),
+    queryFn: () =>
+      client.lesson.getAssociatedLessonsByTag.query({
+        tag: tag!,
+        currentLessonSlug,
+      }),
+    cacheTime: 0,
+  })
+}
+
 const LessonListTab: React.FC<
   React.PropsWithChildren<{
     videoResource: VideoResource
@@ -148,12 +170,10 @@ const LessonListTab: React.FC<
     ? videoResource.tags[0]
     : null
 
-  const {data: lessonsFromTag} = collectionIsEmpty
-    ? trpc.lesson.getAssociatedLessonsByTag.useQuery({
-        tag: primaryTag?.name,
-        currentLessonSlug: videoResource.slug,
-      })
-    : {data: null}
+  const {data: lessonsFromTag} = useAssociatedLessons(
+    collectionIsEmpty ? primaryTag?.name : undefined,
+    videoResource.slug,
+  )
 
   // Memoize the callback to prevent infinite loops
   const handleCourseLoaded = React.useCallback((fullCourse: any) => {
