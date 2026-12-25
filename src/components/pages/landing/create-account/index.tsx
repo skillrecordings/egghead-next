@@ -5,6 +5,7 @@ import {FormikProps, useFormik} from 'formik'
 import Spinner from '@/components/spinner'
 import SignInEmailError from '@/components/users/sign-in-email-error'
 import {track} from '@/utils/analytics'
+import {setSignInEmail} from '@/utils/sign-in-email'
 import {useRouter} from 'next/router'
 
 type FormikValues = {
@@ -44,12 +45,8 @@ const CreateAccount: React.FC<
         })
         .then(() => {
           formik.setStatus('submitted')
-          router.push({
-            pathname: '/confirm',
-            query: {
-              email: email,
-            },
-          })
+          setSignInEmail(email)
+          router.push('/confirm')
         })
         .catch((error: unknown) => {
           setError(error)

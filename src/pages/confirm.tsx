@@ -1,11 +1,12 @@
 import * as React from 'react'
 import {useRouter} from 'next/router'
+import {getSignInEmail} from '@/utils/sign-in-email'
 
 const Confirm: React.FunctionComponent<
   React.PropsWithChildren<unknown>
 > = () => {
   const router = useRouter()
-  const email = router.query.email
+  const email = getSignInEmail() || router.query.email
 
   return (
     <main className="flex-grow w-full h-full py-10 text-center md:py-48 sm:py-32">

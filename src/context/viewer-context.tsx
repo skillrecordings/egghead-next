@@ -8,7 +8,11 @@ import isEmpty from 'lodash/isEmpty'
 import getAccessTokenFromCookie from '../utils/get-access-token-from-cookie'
 import useTokenSigner from '../hooks/use-token-signer'
 import useAffiliateAssigner from '../hooks/use-affiliate-assigner'
-import {forgetSignInReturn, signInReturn} from '@/utils/one-time-address'
+import {
+  forgetSignInReturn,
+  showAsUser,
+  signInReturn,
+} from '@/utils/one-time-address'
 import {getAbilityFromToken, canDoNothingAbility} from '@/server/ability'
 
 export const auth = new Auth()
@@ -51,6 +55,7 @@ function useAuthedViewer() {
   // Track if we've already handled a 403 to prevent infinite loops
   const [authFailed, setAuthFailed] = React.useState(false)
   const previousViewer = React.useRef(viewer)
+  const becomingUser = React.useRef(false)
   const authToken = auth.getAuthToken()
 
   const setViewerEmail = (newEmail: string) => {
@@ -70,8 +75,7 @@ function useAuthedViewer() {
     // The OAuth callback owns its fragment and waits for session validation.
     if (window.location.pathname === '/redirect') return
 
-    const querySearch = queryString.parse(window.location.search)
-    const viewAsUser = get(querySearch, 'show-as-user')
+    const viewAsUser = showAsUser()
     const queryHash = queryString.parse(signInReturn())
     const accessToken = get(queryHash, 'access_token')
     const noAccessTokenFound = isEmpty(accessToken)
@@ -87,6 +91,9 @@ function useAuthedViewer() {
       doLogout()
       return
     }
+
+    // Whoever is signed in now is about to be replaced.
+    if (becomingUser.current) return
 
     // Prevent infinite loop for the same failed session, but still allow
     // fresh auth flows (magic-link hash, become-user, or a newly-set cookie).
@@ -137,6 +144,8 @@ function useAuthedViewer() {
           return
         }
 
+        // Signed in already, so nothing left in the address is needed.
+        forgetSignInReturn()
         setAuthFailed(false)
         setViewer(validatedViewer)
       } catch {
@@ -149,7 +158,9 @@ function useAuthedViewer() {
 
     const loadBecomeViewer = async () => {
       forgetSignInReturn()
+      becomingUser.current = true
       auth.becomeUser(viewAsUser, accessToken)?.then((viewer) => {
+        becomingUser.current = false
         setAuthFailed(!viewer)
         setViewer(viewer)
         setLoading(() => false)

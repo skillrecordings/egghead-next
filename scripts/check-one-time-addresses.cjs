@@ -88,7 +88,7 @@ async function savedWith(page, values, tries = 5) {
   }
 }
 
-async function visit(browser, address, {then = '/privacy', saved} = {}) {
+async function visit(browser, address, {then = '/privacy', saved, back} = {}) {
   const context = await browser.newContext({serviceWorkers: 'block'})
   await context.addCookies([
     {
@@ -142,6 +142,7 @@ async function visit(browser, address, {then = '/privacy', saved} = {}) {
     })
   })
   let movedOn = false
+  let backAt
   // Signing in moves on by itself.
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame() && address.startsWith('/redirect')) {
@@ -150,7 +151,17 @@ async function visit(browser, address, {then = '/privacy', saved} = {}) {
   })
   await page.goto(site + address, {waitUntil: 'load'})
   await page.waitForTimeout(2500)
-  if (then && !movedOn) {
+  if (back) {
+    // On inside the app, then a reload, which starts the trackers, then back.
+    await page.evaluate((next) => window.next.router.push(next), then)
+    await page.waitForURL(site + then)
+    movedOn = true
+    await page.reload({waitUntil: 'load'})
+    await page.waitForTimeout(1500)
+    await page.goBack({waitUntil: 'load'}).catch(() => {})
+    await page.waitForTimeout(1500)
+    backAt = new URL(page.url()).pathname
+  } else if (then && !movedOn) {
     movedOn = true
     await page
       .evaluate((next) => window.location.assign(next), then)
@@ -168,7 +179,7 @@ async function visit(browser, address, {then = '/privacy', saved} = {}) {
   const kept = await savedWith(page, [secret, viewedAs])
   const landed = page.url()
   await context.close()
-  return {requests, kept, landed}
+  return {requests, kept, landed, backAt}
 }
 
 const signIn = `#access_token=${secret}&token_type=Bearer&expires_in=5184000`
@@ -187,6 +198,7 @@ const oneTime = [
   `/email-change-request/${secret}`,
   `/confirm/membership?session_id=cs_test_${secret}`,
   `/confirm/forever?session_id=cs_test_${secret}`,
+  `/confirm?email=${viewedAs}`,
 ]
 
 async function main() {
@@ -230,6 +242,27 @@ async function main() {
             'the next page loaded nothing, so this proves nothing',
         ],
       )
+    }
+
+    for (const address of [
+      `/gifts/claim/${secret}`,
+      `/confirm/forever?session_id=cs_test_${secret}`,
+      `/confirm?email=${viewedAs}`,
+      `/privacy?show-as-user=${viewedAs}${signIn}`,
+    ]) {
+      const {requests, kept, backAt} = await visit(browser, address, {
+        then: '/login',
+        back: true,
+      })
+      const leaked = requests.filter((request) => request.leaked)
+      check(`back to ${address.replace(secret, '...').slice(0, 60)}`, [
+        leaked.length && `the value went to ${names(leaked)}`,
+        kept.length && `kept in ${kept.join(', ')}`,
+        backAt !== address.split(/[?#]/)[0] && `ended up on ${backAt}`,
+        !requests.some(
+          ({host, firstPage}) => !firstPage && /google/.test(host),
+        ) && 'no trackers after the reload, so this proves nothing',
+      ])
     }
 
     // A saved first address.

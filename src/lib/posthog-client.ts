@@ -9,7 +9,9 @@ export function forgetSignInAddress(client: typeof posthog) {
     const saved = client.get_property(key)
     if (
       saved &&
-      /(access_token|show-as-user)(=|%3D)/i.test(JSON.stringify(saved))
+      /(access_token|show-as-user|confirm\?email)(=|%3D)/i.test(
+        JSON.stringify(saved),
+      )
     ) {
       client.unregister(key)
     }
