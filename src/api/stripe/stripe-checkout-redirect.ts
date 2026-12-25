@@ -1,6 +1,39 @@
 import axios from '@/utils/configured-axios'
 import {getStripe} from '@/utils/load-stripe'
 import cookie from '../../utils/cookies'
+import toast from 'react-hot-toast'
+import {logEvent} from '@/utils/structured-log'
+
+// `onStillHere` is for a page that shows it's leaving: Stripe wouldn't open, or
+// the buyer came back and the browser shows the page as they left it.
+async function goToStripe(sessionId: string, onStillHere?: () => void) {
+  const stripe = await getStripe()
+  if (!stripe) throw new Error('Stripe not loaded 😭')
+
+  const stillHere = () => {
+    window.removeEventListener('pageshow', shown)
+    onStillHere?.()
+  }
+  const shown = (event: PageTransitionEvent) => {
+    if (event.persisted) stillHere()
+  }
+  window.addEventListener('pageshow', shown)
+
+  // Not waited for: it never answers once the page is on its way.
+  stripe
+    .redirectToCheckout({sessionId})
+    .then(({error}) => {
+      if (error) throw error
+    })
+    .catch(() => {
+      logEvent('warn', 'checkout.redirect.failed', {})
+      toast.error(
+        'We couldn’t open the payment page. You haven’t been charged. Please try again, or email support@egghead.io.',
+        {duration: 6000},
+      )
+      stillHere()
+    })
+}
 
 // make a Stripe checkout session for a one-off Sellable Purchase
 export const redirectToStandardCheckout = async (options: {
@@ -11,6 +44,7 @@ export const redirectToStandardCheckout = async (options: {
   quantity?: number
   coupon?: string
   successPath?: string
+  onStillHere?: () => void
   cancelPath?: string
 }) => {
   const {
@@ -58,15 +92,7 @@ export const redirectToStandardCheckout = async (options: {
         console.error(data.error)
         throw new Error(data.error)
       } else {
-        return getStripe().then((stripe: any) => {
-          if (!stripe) throw new Error('Stripe not loaded 😭')
-          // Not waited for: it never answers once the page is on its way.
-          stripe
-            .redirectToCheckout({
-              sessionId: data.id,
-            })
-            .then((r: any) => console.log(r))
-        })
+        return goToStripe(data.id, options.onStillHere)
       }
     })
 }
@@ -79,6 +105,7 @@ export const redirectToSubscriptionCheckout = async (options: {
   quantity?: number
   coupon?: string
   successPath?: string
+  onStillHere?: () => void
 }) => {
   const {priceId, email, authToken, coupon, quantity = 1, successPath} = options
   const referralCookieToken = cookie.get('rc')
@@ -109,15 +136,7 @@ export const redirectToSubscriptionCheckout = async (options: {
         console.error(data.error)
         throw new Error(data.error)
       } else {
-        return getStripe().then((stripe: any) => {
-          if (!stripe) throw new Error('Stripe not loaded 😭')
-          // Not waited for: it never answers once the page is on its way.
-          stripe
-            .redirectToCheckout({
-              sessionId: data.id,
-            })
-            .then((r: any) => console.log(r))
-        })
+        return goToStripe(data.id, options.onStillHere)
       }
     })
 }

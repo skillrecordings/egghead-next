@@ -156,6 +156,7 @@ const GoProCtaOverlay: FunctionComponent<
             location: 'lesson overlay',
           })
 
+          leaveSpinningForRedirect = true
           await redirectToSubscriptionCheckout({
             priceId,
             email: formik.values.email,
@@ -163,9 +164,11 @@ const GoProCtaOverlay: FunctionComponent<
             quantity,
             coupon: state.context.couponToApply?.couponCode,
             successPath: pathname ?? undefined,
+            onStillHere: () => {
+              leaveSpinningForRedirect = false
+              setLoaderOn(false)
+            },
           })
-
-          leaveSpinningForRedirect = true
         })
       } else {
         // we don't have a valid email for the checkout
