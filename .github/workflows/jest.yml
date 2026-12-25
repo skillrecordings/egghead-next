@@ -11,12 +11,11 @@ jobs:
         uses: actions/setup-node@v1
         with:
           node-version: '22.x'
-      - name: Setup pnpm 8
+      # Uses the version in package.json, under packageManager.
+      - name: Setup pnpm
         uses: pnpm/action-setup@v2
-        with:
-          version: 8
       - name: Install Dependencies
-        run: pnpm i
+        run: pnpm install --frozen-lockfile
       - run: pnpm test:ci
       - name: Jest tests ✅
         if: ${{ success() }}
