@@ -3,6 +3,7 @@ import type {NextRequest} from 'next/server'
 import {appRouter} from '@/server/routers/_app'
 import {prisma} from '@/server/prisma'
 import {ACCESS_TOKEN_KEY} from '@/utils/auth'
+import {logEvent} from '@/utils/structured-log'
 
 type Prisma = typeof prisma
 
@@ -31,9 +32,15 @@ const handler = (req: NextRequest) =>
     // A signed-in answer can hold what only that person may see.
     responseMeta: ({ctx}) =>
       ctx?.userToken ? {headers: {'cache-control': 'private, no-store'}} : {},
-    onError({error}) {
+    onError({error, path}) {
       if (error.code === 'INTERNAL_SERVER_ERROR') {
-        console.error('Caught TRPC error:', error)
+        // Only these fields: the error itself can hold the caller's request.
+        const cause = error.cause as {response?: {status?: number}} | undefined
+        logEvent('error', 'trpc.internal_error', {
+          code: error.code,
+          path,
+          upstream_status: cause?.response?.status,
+        })
       }
     },
   })

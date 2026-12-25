@@ -1,0 +1,48 @@
+diff --git a/lib/core/enhanceError.js b/lib/core/enhanceError.js
+index b6bc4444e1b68fac75af16c6b05fe5886ec7d87e..d1edf4f56ac4236fd6857f643d6773918ff55e62 100644
+--- a/lib/core/enhanceError.js
++++ b/lib/core/enhanceError.js
+@@ -1,5 +1,16 @@
+ 'use strict';
+ 
++// egghead: these hold the request's headers. They can still be read from the
++// error, but printing or copying the error leaves them out.
++function keepOutOfLogs(error, name, value) {
++  Object.defineProperty(error, name, {
++    value: value,
++    configurable: true,
++    enumerable: false,
++    writable: true
++  });
++}
++
+ /**
+  * Update an Error with the specified config, error code, and response.
+  *
+@@ -11,13 +22,13 @@
+  * @returns {Error} The error.
+  */
+ module.exports = function enhanceError(error, config, code, request, response) {
+-  error.config = config;
++  keepOutOfLogs(error, 'config', config);
+   if (code) {
+     error.code = code;
+   }
+ 
+-  error.request = request;
+-  error.response = response;
++  keepOutOfLogs(error, 'request', request);
++  keepOutOfLogs(error, 'response', response);
+   error.isAxiosError = true;
+ 
+   error.toJSON = function toJSON() {
+@@ -33,8 +44,7 @@ module.exports = function enhanceError(error, config, code, request, response) {
+       lineNumber: this.lineNumber,
+       columnNumber: this.columnNumber,
+       stack: this.stack,
+-      // Axios
+-      config: this.config,
++      // Axios, without the config
+       code: this.code
+     };
+   };
