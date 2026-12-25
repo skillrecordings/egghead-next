@@ -23,6 +23,7 @@ import {
   typesenseInstantsearchAdapter,
 } from '@/utils/typesense'
 import nameToSlug from '@/lib/name-to-slug'
+import {withTimeout} from '@/utils/with-timeout'
 import Link from 'next/link'
 import {HOT_SEARCH_PATHS} from '@/lib/hot-search-paths'
 import {
@@ -434,7 +435,11 @@ export const getStaticProps: GetStaticProps = withStaticPropsLogging(
         const instructorSlug =
           getInstructorSlugFromInstructorList(selectedInstructors)
         try {
-          initialInstructor = await loadInstructor(instructorSlug)
+          initialInstructor = await withTimeout(
+            loadInstructor(instructorSlug),
+            5000,
+            () => new Error('Instructor request timed out'),
+          )
         } catch (error) {
           instructorFailed = true
           console.error(error)

@@ -1,4 +1,19 @@
 require('dotenv-flow').config()
+const hotSearchPaths = require('./src/data/hot-search-paths.json')
+const aliases = new Map(
+  Object.entries(require('./src/data/instructor-slug-aliases.json')),
+)
+
+// The build leaves these pages to their first visit (src/pages/q/[[...all]].tsx),
+// and next-sitemap only finds pages the build made. A path with two instructors
+// or a topic redirects, so it isn't listed.
+const instructorPaths = () => {
+  const slugs = hotSearchPaths.paths
+    .map((path) => /^\/q\/resources-by-([^/]+)$/.exec(path)?.[1])
+    .filter((slug) => slug && !slug.includes('-and-'))
+    .map((slug) => aliases.get(slug) ?? slug)
+  return [...new Set(slugs)].map((slug) => `/q/resources-by-${slug}`)
+}
 
 module.exports = {
   siteUrl: process.env.NEXT_PUBLIC_DEPLOYMENT_URL,
@@ -6,6 +21,10 @@ module.exports = {
   priority: 0.7,
   sitemapSize: 5000,
   generateRobotsTxt: true,
+  additionalPaths: (config) =>
+    Promise.all(
+      instructorPaths().map((path) => config.transform(config, path)),
+    ),
   exclude: [
     '/purchase/*',
     '/discord/*',
