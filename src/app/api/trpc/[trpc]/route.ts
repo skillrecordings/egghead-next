@@ -34,11 +34,20 @@ const handler = (req: NextRequest) =>
       ctx?.userToken ? {headers: {'cache-control': 'private, no-store'}} : {},
     onError({error, path}) {
       if (error.code === 'INTERNAL_SERVER_ERROR') {
-        // Only these fields: the error itself can hold the caller's request.
-        const cause = error.cause as {response?: {status?: number}} | undefined
+        // Only these fields: the error itself can hold the caller's request, and
+        // its message can quote their cookies.
+        const cause = error.cause as
+          | {name?: string; code?: unknown; response?: {status?: number}}
+          | undefined
+        const causeCode = cause?.code
         logEvent('error', 'trpc.internal_error', {
           code: error.code,
           path,
+          error_name: cause?.name,
+          error_code:
+            typeof causeCode === 'string' && causeCode.length <= 40
+              ? causeCode
+              : undefined,
           upstream_status: cause?.response?.status,
         })
       }
