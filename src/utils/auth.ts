@@ -46,6 +46,30 @@ export function getTokenFromCookieHeaders(serverCookies = '') {
   return {eggheadToken, loginRequired: eggheadToken.length <= 0}
 }
 
+const SIGN_OUT_LIMIT_MS = 5000
+
+// Tells Rails this browser is done with its token. Nobody waits for it: signing out works the same
+// whatever happens here. It's a plain form with no extra headers, so the browser sends it without
+// asking first, and keepalive lets it finish after the page has gone.
+export function endToken(token: unknown) {
+  if (!AUTH_DOMAIN || typeof token !== 'string' || !token) return
+  try {
+    const limit = new AbortController()
+    const timer = setTimeout(() => limit.abort(), SIGN_OUT_LIMIT_MS)
+    fetch(`${AUTH_DOMAIN}/api/v1/sign_out`, {
+      method: 'POST',
+      body: new URLSearchParams({token}),
+      credentials: 'omit',
+      keepalive: true,
+      signal: limit.signal,
+    })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer))
+  } catch {
+    // an old browser: carry on signing out
+  }
+}
+
 const SIXTY_DAYS_IN_SECONDS = JSON.stringify(60 * 24 * 60 * 60)
 
 // Sign-in diagnostics. Reports presence booleans only, never token values.
@@ -87,6 +111,7 @@ export default class Auth {
     this.requestSignInEmail = this.requestSignInEmail.bind(this)
     this.login = this.login.bind(this)
     this.logout = this.logout.bind(this)
+    this.signOut = this.signOut.bind(this)
     this.handleAuthentication = this.handleAuthentication.bind(this)
     this.handleAccessTokenAuthentication =
       this.handleAccessTokenAuthentication.bind(this)
@@ -173,6 +198,14 @@ export default class Auth {
 
   login() {
     window.open(this.eggheadAuth.token.getUri())
+  }
+
+  // When someone chooses to sign out. `logout` only forgets them in this browser, which is also what
+  // we do when a session has run out or couldn't start.
+  signOut() {
+    // Read before it's cleared.
+    endToken(getAccessTokenFromCookie())
+    return this.logout()
   }
 
   logout() {

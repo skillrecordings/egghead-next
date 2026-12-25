@@ -78,7 +78,7 @@ function useAuthedViewer() {
 
     if (loggingOut) {
       const doLogout = async () => {
-        await auth.logout()
+        await auth.signOut()
         if (typeof window !== 'undefined') {
           window.location.href = '/'
         }
