@@ -136,7 +136,9 @@ it('offers the form again when the buyer is still here', async () => {
   checkout.mockRejectedValueOnce(new Error('Failed to load Stripe.js'))
   typeAndPay()
   expect(await screen.findByText(/Failed to load Stripe.js/)).toBeTruthy()
-  typeAndPay()
+  // What they typed is still there.
+  fireEvent.click(screen.getByRole('button', {name: 'Proceed to Payment'}))
   await waitFor(() => expect(checkout).toHaveBeenCalledTimes(3))
+  expect(checkout.mock.calls[2][0].email).toBe('buyer@example.com')
   expect(screen.queryByText(/Failed to load Stripe.js/)).toBeNull()
 })

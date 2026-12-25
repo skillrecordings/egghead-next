@@ -168,6 +168,10 @@ const GoProCtaOverlay: FunctionComponent<
               leaveSpinningForRedirect = false
               setLoaderOn(false)
             },
+          }).catch((error) => {
+            // `begin` shows the error and doesn't pass it on.
+            leaveSpinningForRedirect = false
+            throw error
           })
         })
       } else {

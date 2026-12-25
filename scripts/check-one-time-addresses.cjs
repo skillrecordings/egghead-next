@@ -265,6 +265,34 @@ async function main() {
       ])
     }
 
+    // Only the ending of the address changes, so the browser loads nothing itself.
+    for (const from of ['/privacy', '/']) {
+      const page = await browser.newPage()
+      await page.addInitScript(() => {
+        window.moves = 0
+        addEventListener('popstate', () => window.moves++, true)
+      })
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === site
+          ? route.continue()
+          : route.abort(),
+      )
+      await page.goto(site + from, {waitUntil: 'load'})
+      await page.evaluate((ending) => {
+        setTimeout(() => (window.location.hash = ending))
+      }, signIn)
+      await page.waitForTimeout(2500)
+      const {opened, moves} = await page.evaluate(() => ({
+        opened: window.__oneTimeAddress,
+        moves: window.moves,
+      }))
+      check(`a sign-in added to ${from}`, [
+        !opened && 'the page never loaded anew',
+        moves && `${moves} moves since it loaded`,
+      ])
+      await page.close()
+    }
+
     // A saved first address.
     const key = `ph_${
       process.env.NEXT_PUBLIC_POSTHOG_KEY || 'phc_test'

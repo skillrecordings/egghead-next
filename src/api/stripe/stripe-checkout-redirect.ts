@@ -10,7 +10,9 @@ async function goToStripe(sessionId: string, onStillHere?: () => void) {
   const stripe = await getStripe()
   if (!stripe) throw new Error('Stripe not loaded 😭')
 
+  let done = false
   const stillHere = () => {
+    done = true
     window.removeEventListener('pageshow', shown)
     onStillHere?.()
   }
@@ -26,6 +28,8 @@ async function goToStripe(sessionId: string, onStillHere?: () => void) {
       if (error) throw error
     })
     .catch(() => {
+      // They've been to Stripe and back, so it did open.
+      if (done) return
       logEvent('warn', 'checkout.redirect.failed', {})
       toast.error(
         'We couldn’t open the payment page. You haven’t been charged. Please try again, or email support@egghead.io.',

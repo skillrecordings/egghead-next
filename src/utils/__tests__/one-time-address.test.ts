@@ -93,6 +93,9 @@ describe('a one-time address', () => {
       'http://localhost/courses/one?a=1&c=2#t=30',
     )
     expect(page.showAsUser()).toBe('a+b@example.com')
+    expect(open('/redirect?show-as-user=+b@example.com').showAsUser()).toBe(
+      '+b@example.com',
+    )
   })
 
   it('leaves the rest as it was written', () => {

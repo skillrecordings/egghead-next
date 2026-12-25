@@ -118,3 +118,20 @@ test('someone signed in already leaves no sign-in behind', async () => {
   await waitFor(() => expect(signInReturn()).toBe(''))
   expect(mockAuth.refreshUser).toHaveBeenCalledWith(true, 'theirs')
 })
+
+test('a refusal on any other page ends the wait', async () => {
+  mockAuth.becomeUser.mockRejectedValue(new Error('no'))
+  open('/courses/one?show-as-user=a@example.com#access_token=staffs-own')
+  let loading: boolean | undefined
+  const Page = () => {
+    loading = useViewer().loading
+    return null
+  }
+  render(
+    <ViewerProvider>
+      <Page />
+    </ViewerProvider>,
+  )
+  expect(loading).toBe(true)
+  await waitFor(() => expect(loading).toBe(false))
+})
