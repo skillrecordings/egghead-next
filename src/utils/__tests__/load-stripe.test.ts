@@ -36,11 +36,13 @@ test('a buyer can pay after a failed load', async () => {
   tags()[0].dispatchEvent(new Event('error'))
   await expect(refused).rejects.toThrow('Failed to load Stripe.js')
 
-  const redirectToCheckout = jest.fn().mockResolvedValue({})
+  const redirectToCheckout = jest.fn(() => new Promise(() => {}))
   const paid = pay()
   await settle()
   window.Stripe = jest.fn(() => ({redirectToCheckout})) as any
   tags()[0].dispatchEvent(new Event('load'))
+  // Going to Stripe never answers. The page has to be done by then, or it
+  // can't pay again when the buyer comes back to it.
   await paid
   expect(redirectToCheckout).toHaveBeenCalledWith({sessionId: 'cs_1'})
   expect(tags()).toHaveLength(1)
