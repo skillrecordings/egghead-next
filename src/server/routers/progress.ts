@@ -8,6 +8,10 @@ function isGraphQL403(e: unknown): boolean {
   return e instanceof Error && e.message.includes('Code: 403')
 }
 
+function isGraphQL404(e: unknown): boolean {
+  return e instanceof Error && e.message.includes('Code: 404')
+}
+
 const createLessonView = async (
   lessonId: String | Number,
   token: string | null = null,
@@ -87,6 +91,14 @@ export const progressRouter = router({
       } catch (e) {
         if (isGraphQL403(e)) {
           logEvent('warn', 'progress.forPlaylist.403_stale_token', {
+            slug: input.slug,
+            user_id: ctx.userId ?? null,
+          })
+          return null
+        }
+        // No such collection, or not one this person can open: no progress to show.
+        if (isGraphQL404(e)) {
+          logEvent('info', 'progress.forPlaylist.404_not_found', {
             slug: input.slug,
             user_id: ctx.userId ?? null,
           })
