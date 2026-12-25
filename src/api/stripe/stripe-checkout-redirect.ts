@@ -60,7 +60,8 @@ export const redirectToStandardCheckout = async (options: {
       } else {
         return getStripe().then((stripe: any) => {
           if (!stripe) throw new Error('Stripe not loaded 😭')
-          return stripe
+          // Not waited for: it never answers once the page is on its way.
+          stripe
             .redirectToCheckout({
               sessionId: data.id,
             })
@@ -110,7 +111,8 @@ export const redirectToSubscriptionCheckout = async (options: {
       } else {
         return getStripe().then((stripe: any) => {
           if (!stripe) throw new Error('Stripe not loaded 😭')
-          return stripe
+          // Not waited for: it never answers once the page is on its way.
+          stripe
             .redirectToCheckout({
               sessionId: data.id,
             })
