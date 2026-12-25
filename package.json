@@ -20,7 +20,7 @@
     "dev:concurrent": "concurrently \"npm:dev:*\"",
     "dev:inngest": "pnpx inngest-cli@latest dev --no-discovery -u http://egghead.af:3000/api/inngest",
     "dev-build": "NODE_ENV=production next build",
-    "prebuild": "pnpm make-tags-sitemap",
+    "prebuild": "node scripts/check-installed-patches.cjs && pnpm make-tags-sitemap",
     "build": "pnpm dev-build",
     "postbuild": "NODE_ENV=production next-sitemap",
     "build:style": "tailwind build src/styles/index.css -o src/styles/output.css",
