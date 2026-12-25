@@ -1,3 +1,4 @@
+import {normalizeInstructorSlug} from './instructor-slug-aliases'
 import {pgQuery} from '@/db'
 import Typesense from 'typesense'
 import {Feed} from 'feed'
@@ -10,6 +11,8 @@ export async function getInstructorFeed(slug: string) {
     logEvent('warn', 'instructor.feed.invalid_slug', {})
     return null
   }
+  // Feed readers keep old addresses for years.
+  const canonicalSlug = normalizeInstructorSlug(slug)
   const siteURL = 'https://egghead.io'
   const date = new Date()
 
@@ -22,7 +25,7 @@ export async function getInstructorFeed(slug: string) {
       FROM instructors
       WHERE slug = $1
     `,
-    [slug],
+    [canonicalSlug],
   )
 
   const instructor = instructorResources.rows[0]
@@ -50,7 +53,7 @@ export async function getInstructorFeed(slug: string) {
     .search({
       q: '',
       query_by: 'title,description,_tags,instructor_name,contributors',
-      filter_by: `instructor.slug:=${slug}`,
+      filter_by: `instructor.slug:=${canonicalSlug}`,
       sort_by: 'published_at_timestamp:desc',
       per_page: 100,
     })
@@ -75,9 +78,9 @@ export async function getInstructorFeed(slug: string) {
     updated: date,
     generator: 'Feed for Node.js',
     feedLinks: {
-      rss2: `${siteURL}/i/${slug}/rss.xml`,
-      json: `${siteURL}/i/${slug}/feed.json`,
-      atom: `${siteURL}/i/${slug}/atom.xml`,
+      rss2: `${siteURL}/i/${instructor.slug}/rss.xml`,
+      json: `${siteURL}/i/${instructor.slug}/feed.json`,
+      atom: `${siteURL}/i/${instructor.slug}/atom.xml`,
     },
     author,
   })

@@ -16,6 +16,7 @@ test.each(['c#', 'c++', 'R&D', '100% css', '"exact match"', 'café', 'a=b'])(
 )
 
 const canonical = [
+  '/q/resources-by-constructor',
   '/q?tags=react&type=lesson',
   '/q?instructors=kent-c-dodds&tags=react',
   '/q?access_state=free&type=lesson',
