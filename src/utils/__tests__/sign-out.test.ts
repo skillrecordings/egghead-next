@@ -7,14 +7,24 @@ const RAILS = 'https://rails.example'
 const authDomain = process.env.NEXT_PUBLIC_AUTH_DOMAIN
 const realFetch = global.fetch
 
-function load(domain: string | undefined = RAILS) {
+function load(domain = RAILS) {
   jest.resetModules()
-  if (domain === undefined) delete process.env.NEXT_PUBLIC_AUTH_DOMAIN
-  else process.env.NEXT_PUBLIC_AUTH_DOMAIN = domain
+  process.env.NEXT_PUBLIC_AUTH_DOMAIN = domain
   jest.doMock('@/utils/analytics', () => ({
     __esModule: true,
     default: {identify: jest.fn()},
   }))
+  // Rails' answer to "view as", the only request these tests make through axios.
+  const axios = require('axios')
+  ;(axios.default ?? axios).defaults.adapter = async (config: any) => ({
+    config,
+    status: 200,
+    headers: {},
+    data: {
+      access_token: {token: 'borrowed', expires_in: 1800},
+      user: {id: 2, email: 'member@example.com'},
+    },
+  })
   const auth = require('../auth')
   const cookies = require('js-cookie').default ?? require('js-cookie')
   return {Auth: auth.default, KEY: auth.ACCESS_TOKEN_KEY as string, cookies}
@@ -30,6 +40,8 @@ function signedIn({KEY, cookies}: ReturnType<typeof load>) {
 }
 
 let sent: jest.Mock
+const sentBodies = () =>
+  sent.mock.calls.map(([, {body}]: any[]) => body.toString())
 
 beforeEach(() => {
   localStorage.clear()
@@ -59,6 +71,7 @@ describe('signing out', () => {
       method: 'POST',
       keepalive: true,
       credentials: 'omit',
+      redirect: 'error',
     })
     expect(options.body).toBeInstanceOf(URLSearchParams)
     expect(options.body.toString()).toBe('token=the-token')
@@ -84,6 +97,24 @@ describe('signing out', () => {
     await new site.Auth().signOut()
 
     expect(sent).toHaveBeenCalledTimes(1)
+    expect(signedIn(site)).toBe(false)
+  })
+
+  test('works the same in a browser without fetch', async () => {
+    const site = load()
+    signIn(site, 'the-token')
+    global.fetch = undefined as any
+    await new site.Auth().signOut()
+
+    expect(signedIn(site)).toBe(false)
+  })
+
+  test('sends the saved token when the cookie has gone', async () => {
+    const site = load()
+    localStorage.setItem(site.KEY, 'only-saved')
+    await new site.Auth().signOut()
+
+    expect(sentBodies()).toEqual(['token=only-saved'])
     expect(signedIn(site)).toBe(false)
   })
 
@@ -116,12 +147,12 @@ describe('signing out', () => {
   test('ends the borrowed session when staff sign out while viewing as somebody', async () => {
     const site = load()
     signIn(site, 'their-own')
-    signIn(site, 'borrowed')
-    await new site.Auth().signOut()
+    const auth = new site.Auth()
+    await auth.becomeUser('member@example.com', 'their-own')
+    expect(site.cookies.get(site.KEY)).toBe('borrowed')
+    await auth.signOut()
 
-    expect(sent.mock.calls.map(([, {body}]: any[]) => body.toString())).toEqual(
-      ['token=borrowed'],
-    )
+    expect(sentBodies()).toEqual(['token=borrowed'])
     expect(signedIn(site)).toBe(false)
   })
 
