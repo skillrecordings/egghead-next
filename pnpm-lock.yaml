@@ -11,6 +11,9 @@ patchedDependencies:
   axios@0.21.4:
     hash: bea376bd2cf5413c7323b4b31db2ef5e6e62e9500455fb32395a3509b8ed26eb
     path: patches/axios@0.21.4.patch
+  axios@1.13.2:
+    hash: f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a
+    path: patches/axios@1.13.2.patch
 
 importers:
 
@@ -15960,7 +15963,7 @@ snapshots:
 
   '@mux/mux-node@7.3.5':
     dependencies:
-      axios: 1.13.2
+      axios: 1.13.2(patch_hash=f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a)
       esdoc-ecmascript-proposal-plugin: 1.0.0
       jsonwebtoken: 9.0.2
     transitivePeerDependencies:
@@ -18222,7 +18225,7 @@ snapshots:
       '@slack/types': 2.18.0
       '@types/node': 24.10.0
       '@types/retry': 0.12.0
-      axios: 1.13.2
+      axios: 1.13.2(patch_hash=f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a)
       eventemitter3: 5.0.1
       form-data: 4.0.4
       is-electron: 2.2.2
@@ -20178,7 +20181,7 @@ snapshots:
     transitivePeerDependencies:
       - debug
 
-  axios@1.13.2:
+  axios@1.13.2(patch_hash=f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a):
     dependencies:
       follow-redirects: 1.15.11
       form-data: 4.0.4
@@ -29321,7 +29324,7 @@ snapshots:
   typesense@1.8.2(@babel/runtime@7.28.4):
     dependencies:
       '@babel/runtime': 7.28.4
-      axios: 1.13.2
+      axios: 1.13.2(patch_hash=f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a)
       loglevel: 1.9.2
     transitivePeerDependencies:
       - debug
@@ -29329,7 +29332,7 @@ snapshots:
   typesense@2.1.0(@babel/runtime@7.28.4):
     dependencies:
       '@babel/runtime': 7.28.4
-      axios: 1.13.2
+      axios: 1.13.2(patch_hash=f40ec800ea99a9265ed47b04e0d0c0cde5e6c6107e88dbbfaeda8c8fadcb4c4a)
       loglevel: 1.9.2
       tslib: 2.8.1
     transitivePeerDependencies:

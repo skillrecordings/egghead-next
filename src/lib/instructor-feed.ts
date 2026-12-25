@@ -3,6 +3,7 @@ import {pgQuery} from '@/db'
 import Typesense from 'typesense'
 import {Feed} from 'feed'
 import removeMarkdown from 'remove-markdown'
+import {TYPESENSE_COLLECTION_NAME} from '@/utils/typesense'
 import {getTypesenseNodes} from '@/utils/typesense-host'
 import {logEvent} from '@/utils/structured-log'
 
@@ -43,12 +44,13 @@ export async function getInstructorFeed(slug: string) {
       protocol: 'https',
     },
     nodes: getTypesenseNodes(typesensePort),
-    apiKey: process.env.TYPESENSE_WRITE_API_KEY!,
+    // The search-only key. The feed never writes.
+    apiKey: process.env.NEXT_PUBLIC_TYPESENSE_API_KEY!,
     connectionTimeoutSeconds: 2,
   })
 
   const stuff = await client
-    .collections(process.env.TYPESENSE_COLLECTION_NAME!)
+    .collections(TYPESENSE_COLLECTION_NAME)
     .documents()
     .search({
       q: '',

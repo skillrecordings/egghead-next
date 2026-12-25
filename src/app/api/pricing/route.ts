@@ -7,6 +7,7 @@ import enLocale from 'i18n-iso-countries/langs/en.json'
 import {withAppApiLogging} from '@/lib/logging'
 import {getRedis} from '@/lib/upstash-redis'
 import {logEvent, type LogContext} from '@/utils/structured-log'
+import {sanitizeErrorMessage} from '@/utils/sanitize-error-message'
 
 // Register English locale for country name lookups
 countries.registerLocale(enLocale)
@@ -35,25 +36,6 @@ function sanitizeForwardedHeader(input: unknown): string | null {
   return Buffer.from(normalized, 'latin1').toString('latin1') === normalized
     ? normalized
     : null
-}
-
-function sanitizeErrorMessage(input: unknown): string | null {
-  if (input == null) return null
-  const raw = typeof input === 'string' ? input : String(input)
-
-  // Avoid leaking secrets/PII in logs.
-  const redacted = raw
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/g, 'Bearer [redacted]')
-    .replace(/(sk|rk|pk)_(live|test)_[A-Za-z0-9]+/g, '[redacted_key]')
-    .replace(
-      /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
-      '[redacted_email]',
-    )
-
-  const oneLine = redacted.replace(/\s+/g, ' ').trim()
-  if (!oneLine) return null
-  const max = 300
-  return oneLine.length > max ? `${oneLine.slice(0, max)}...` : oneLine
 }
 
 function sanitizeCountryNameForHeader(input: unknown): string | null {

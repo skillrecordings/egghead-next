@@ -1,0 +1,141 @@
+diff --git a/dist/browser/axios.cjs b/dist/browser/axios.cjs
+index bf34e71a19c7c74ef1e202600182aaa404b871f4..e1b2d23b91b515769fc7602209605fb6384c3307 100644
+--- a/dist/browser/axios.cjs
++++ b/dist/browser/axios.cjs
+@@ -793,6 +793,16 @@ var utils$1 = {
+   isIterable
+ };
+ 
++// egghead: these hold the request's headers. They can still be read from the
++// error, but printing or copying the error leaves them out.
++function keepOutOfLogs(error) {
++  ['config', 'request', 'response'].forEach(name => {
++    if (Object.prototype.hasOwnProperty.call(error, name)) {
++      Object.defineProperty(error, name, {enumerable: false});
++    }
++  });
++}
++
+ /**
+  * Create an Error with the specified message, config, error code, request and response.
+  *
+@@ -822,6 +832,7 @@ function AxiosError(message, code, config, request, response) {
+     this.response = response;
+     this.status = response.status ? response.status : null;
+   }
++  keepOutOfLogs(this);
+ }
+ 
+ utils$1.inherits(AxiosError, Error, {
+@@ -838,8 +849,7 @@ utils$1.inherits(AxiosError, Error, {
+       lineNumber: this.lineNumber,
+       columnNumber: this.columnNumber,
+       stack: this.stack,
+-      // Axios
+-      config: utils$1.toJSONObject(this.config),
++      // Axios, without the config
+       code: this.code,
+       status: this.status
+     };
+@@ -894,6 +904,7 @@ AxiosError.from = (error, code, config, request, response, customProps) => {
+   axiosError.name = (error && error.name) || 'Error';
+ 
+   customProps && Object.assign(axiosError, customProps);
++  keepOutOfLogs(axiosError); // copied from the first error, if that had them
+ 
+   return axiosError;
+ };
+diff --git a/dist/node/axios.cjs b/dist/node/axios.cjs
+index 984a81e6e4c5c3a66d49c4c3e7f2fa07615b2599..15ceebb2a196bcec5c26aad9a6f643b91078a878 100644
+--- a/dist/node/axios.cjs
++++ b/dist/node/axios.cjs
+@@ -820,6 +820,16 @@ const utils$1 = {
+   isIterable
+ };
+ 
++// egghead: these hold the request's headers. They can still be read from the
++// error, but printing or copying the error leaves them out.
++function keepOutOfLogs(error) {
++  ['config', 'request', 'response'].forEach(name => {
++    if (Object.prototype.hasOwnProperty.call(error, name)) {
++      Object.defineProperty(error, name, {enumerable: false});
++    }
++  });
++}
++
+ /**
+  * Create an Error with the specified message, config, error code, request and response.
+  *
+@@ -849,6 +859,7 @@ function AxiosError(message, code, config, request, response) {
+     this.response = response;
+     this.status = response.status ? response.status : null;
+   }
++  keepOutOfLogs(this);
+ }
+ 
+ utils$1.inherits(AxiosError, Error, {
+@@ -865,8 +876,7 @@ utils$1.inherits(AxiosError, Error, {
+       lineNumber: this.lineNumber,
+       columnNumber: this.columnNumber,
+       stack: this.stack,
+-      // Axios
+-      config: utils$1.toJSONObject(this.config),
++      // Axios, without the config
+       code: this.code,
+       status: this.status
+     };
+@@ -921,6 +931,7 @@ AxiosError.from = (error, code, config, request, response, customProps) => {
+   axiosError.name = (error && error.name) || 'Error';
+ 
+   customProps && Object.assign(axiosError, customProps);
++  keepOutOfLogs(axiosError); // copied from the first error, if that had them
+ 
+   return axiosError;
+ };
+diff --git a/lib/core/AxiosError.js b/lib/core/AxiosError.js
+index 3d118cbf6290f904c829d55b92d15d11e83a700b..2365cc3fbe1144460d296eb3903f8476b595c412 100644
+--- a/lib/core/AxiosError.js
++++ b/lib/core/AxiosError.js
+@@ -2,6 +2,16 @@
+ 
+ import utils from '../utils.js';
+ 
++// egghead: these hold the request's headers. They can still be read from the
++// error, but printing or copying the error leaves them out.
++function keepOutOfLogs(error) {
++  ['config', 'request', 'response'].forEach(name => {
++    if (Object.prototype.hasOwnProperty.call(error, name)) {
++      Object.defineProperty(error, name, {enumerable: false});
++    }
++  });
++}
++
+ /**
+  * Create an Error with the specified message, config, error code, request and response.
+  *
+@@ -31,6 +41,7 @@ function AxiosError(message, code, config, request, response) {
+     this.response = response;
+     this.status = response.status ? response.status : null;
+   }
++  keepOutOfLogs(this);
+ }
+ 
+ utils.inherits(AxiosError, Error, {
+@@ -47,8 +58,7 @@ utils.inherits(AxiosError, Error, {
+       lineNumber: this.lineNumber,
+       columnNumber: this.columnNumber,
+       stack: this.stack,
+-      // Axios
+-      config: utils.toJSONObject(this.config),
++      // Axios, without the config
+       code: this.code,
+       status: this.status
+     };
+@@ -103,6 +113,7 @@ AxiosError.from = (error, code, config, request, response, customProps) => {
+   axiosError.name = (error && error.name) || 'Error';
+ 
+   customProps && Object.assign(axiosError, customProps);
++  keepOutOfLogs(axiosError); // copied from the first error, if that had them
+ 
+   return axiosError;
+ };

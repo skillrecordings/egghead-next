@@ -70,6 +70,20 @@ describe('instructor feed privacy', () => {
     )
   })
 
+  it('searches with the search-only key', async () => {
+    const env = process.env
+    process.env = {
+      ...env,
+      NEXT_PUBLIC_TYPESENSE_API_KEY: 'search-only',
+      TYPESENSE_WRITE_API_KEY: 'can-write',
+    }
+    await getInstructorFeed('ada-lovelace')
+    process.env = env
+    expect(Typesense.Client).toHaveBeenCalledWith(
+      expect.objectContaining({apiKey: 'search-only'}),
+    )
+  })
+
   it('serves the current instructor at an old address', async () => {
     await getInstructorFeed('hiro-nishimura')
     const [, params] = jest.mocked(pgQuery).mock.calls[0]

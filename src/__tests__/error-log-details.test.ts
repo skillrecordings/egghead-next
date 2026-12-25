@@ -15,6 +15,8 @@ const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const
 let server: http.Server
 let origin: string
 let axios: AxiosStatic
+// The newer copy that comes with Typesense and Slack.
+let newerAxios: AxiosStatic
 let sentTokens: Array<string | undefined>
 let logged: unknown[][]
 const env = {...process.env}
@@ -24,7 +26,7 @@ beforeAll(async () => {
     sentTokens.push(req.headers.authorization)
     if (req.url === '/drop') return void req.socket.destroy()
     if (req.url === '/slow') return
-    res.writeHead(500, {
+    res.writeHead(req.url === '/graphql' ? 403 : 500, {
       'content-type': 'application/json',
       connection: 'close',
       'set-cookie': `_session=${COOKIE}`,
@@ -37,6 +39,9 @@ beforeAll(async () => {
   process.env.NEXT_PUBLIC_AUTH_DOMAIN = origin
   process.env.NEXT_PUBLIC_CLIENT_ID = 'made-up-client'
   axios = require('axios')
+  newerAxios = require(require.resolve('axios', {
+    paths: [require.resolve('typesense')],
+  }))
 })
 
 afterAll(async () => {
@@ -123,8 +128,103 @@ it('logs a caught error in another route without the request', async () => {
   expectNothingPrivate(logged.flat().map(everyPrint).join('\n'))
 })
 
+it('logs a refused GraphQL call without its request', async () => {
+  const {NextRequest} = require('next/server')
+  const {POST} = require('@/app/api/trpc/[trpc]/route')
+  const {ACCESS_TOKEN_KEY} = require('@/utils/auth')
+  const {ASK_CONTACT_EMAIL} = require('@/lib/anonymous-input-limits')
+
+  await POST(
+    new NextRequest(`${origin}/api/trpc/user.contactIdForEmail`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: `${ACCESS_TOKEN_KEY}=${TOKEN}`,
+      },
+      body: JSON.stringify({json: {email: ASK_CONTACT_EMAIL}}),
+    }),
+  )
+
+  expect(sentTokens).toEqual([`Bearer ${TOKEN}`])
+  const call = logged
+    .flat()
+    .map((line) => JSON.parse(String(line)))
+    .find(({event}) => event === 'trpc.call')
+  expect(call).toMatchObject({
+    path: 'user.contactIdForEmail',
+    error_message: 'GraphQL Error (Code: 403)',
+    auth_has_access_cookie: true,
+  })
+  const printed = logged.flat().join('\n')
+  expect(printed).not.toContain(TOKEN.slice(0, 8))
+  expect(printed).not.toContain(ASK_CONTACT_EMAIL)
+})
+
+it('shows no request for a failed Slack call', async () => {
+  const {WebClient} = require('@slack/web-api')
+  const {postToSlack} = require('@/lib/slack')
+  const webClient = new WebClient(TOKEN, {
+    slackApiUrl: `${origin}/drop`,
+    allowAbsoluteUrls: false,
+    retryConfig: {retries: 0},
+  })
+  // Slack adds the method to the address, and the server drops only /drop.
+  webClient.axios.interceptors.request.use((config: any) => ({
+    ...config,
+    baseURL: undefined,
+    url: `${origin}/drop`,
+  }))
+
+  const error = await postToSlack({webClient, channel: 'c', attachments: []})
+    .then(() => undefined)
+    .catch((caught: unknown) => caught)
+
+  expect(sentTokens).toEqual([`Bearer ${TOKEN}`])
+  expect(error).toMatchObject({
+    message: 'A request error occurred: socket hang up',
+  })
+  expect(logged.flat()).toContain(error)
+  expectNothingPrivate(logged.flat().map(everyPrint).join('\n'))
+})
+
+it('shows no request for a failed Typesense call', async () => {
+  const Typesense = require('typesense')
+  const {hostname, port} = new URL(origin)
+  const client = new Typesense.Client({
+    nodes: [{host: hostname, port, protocol: 'http'}],
+    apiKey: TOKEN,
+    connectionTimeoutSeconds: 0.1,
+    numRetries: 0,
+    logLevel: 'silent',
+  })
+  client.apiCall.uriFor = () => `${origin}/drop`
+
+  const error = await client
+    .collections('courses')
+    .documents('1')
+    .delete()
+    .catch((caught: unknown) => caught)
+
+  expect(error).toMatchObject({message: 'socket hang up', isAxiosError: true})
+  expect(error.config.headers['X-TYPESENSE-API-KEY']).toBe(TOKEN)
+  expectNothingPrivate(everyPrint(error))
+})
+
+it('keeps the request hidden when the newer axios copies an error', async () => {
+  const {AxiosError} = newerAxios as any
+  const first = await newerAxios
+    .get(origin, {headers: {Authorization: `Bearer ${TOKEN}`}})
+    .catch((caught: unknown) => caught)
+  const copy = AxiosError.from(first)
+
+  expect(copy.config.headers.Authorization).toBe(`Bearer ${TOKEN}`)
+  expect(copy.status).toBe(500)
+  expectNothingPrivate(everyPrint(copy))
+})
+
 describe.each([
   ['the shared axios', () => axios],
+  ['the newer axios', () => newerAxios],
   ['an instance made with axios.create()', () => axios.create()],
 ])('an error from %s', (_name, client) => {
   it.each([
