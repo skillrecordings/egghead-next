@@ -32,7 +32,8 @@ export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
       if (!oneTime()) return;
       event.stopImmediatePropagation();
       var address = location.href;
-      history.replaceState(null, '', '/');
+      // Never the same but for its ending: replacing that wouldn't load anything.
+      history.replaceState(null, '', '/?reopening');
       location.replace(address);
     }, true);
     return;
@@ -82,7 +83,7 @@ export function showAsUser() {
   if (typeof window === 'undefined') return ''
   if (window.__showAsUser) {
     // Rails sends a plus as it is, which reads as a space.
-    keptUser = window.__showAsUser.trim().replace(/ /g, '+')
+    keptUser = window.__showAsUser.replace(/ /g, '+')
     delete window.__showAsUser
   }
   return keptUser

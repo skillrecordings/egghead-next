@@ -159,12 +159,18 @@ function useAuthedViewer() {
     const loadBecomeViewer = async () => {
       forgetSignInReturn()
       becomingUser.current = true
-      auth.becomeUser(viewAsUser, accessToken)?.then((viewer) => {
+      try {
+        const viewer = await auth.becomeUser(viewAsUser, accessToken)
         becomingUser.current = false
         setAuthFailed(!viewer)
-        setViewer(viewer)
-        setLoading(() => false)
-      })
+        setViewer(viewer ?? null)
+      } catch {
+        becomingUser.current = false
+        setAuthFailed(true)
+        setViewer(null)
+      } finally {
+        setLoading(false)
+      }
     }
 
     if (viewAsUser && accessToken) {

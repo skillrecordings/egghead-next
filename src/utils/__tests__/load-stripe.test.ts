@@ -103,4 +103,17 @@ describe('a buyer who is still here', () => {
     expect(onStillHere).toHaveBeenCalledTimes(1)
     expect(message()).not.toHaveBeenCalled()
   })
+
+  it('hears nothing from the first try after coming back', async () => {
+    let answer: (no: Error) => void = () => {}
+    redirectToCheckout.mockReturnValue(
+      new Promise((_, reject) => (answer = reject)),
+    )
+    await pay()
+    show(true)
+    answer(new Error('too late'))
+    await settle()
+    expect(message()).not.toHaveBeenCalled()
+    expect(onStillHere).toHaveBeenCalledTimes(1)
+  })
 })

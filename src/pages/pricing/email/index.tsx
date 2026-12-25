@@ -30,6 +30,8 @@ const Email: React.FunctionComponent<
 > & {getLayout: any} = ({priceId, quantity = 1, coupon}) => {
   const [isSubmitted, setIsSubmitted] = React.useState<boolean>(false)
   const [isError, setIsError] = React.useState<boolean | string>(false)
+  // The form goes away while they're leaving.
+  const typedEmail = React.useRef('')
   const router = useRouter()
   const checkout = useMembershipCheckout()
 
@@ -42,6 +44,7 @@ const Email: React.FunctionComponent<
 
   const validateEmail = async (email: string) => {
     if (!!priceId) {
+      typedEmail.current = email
       setIsError(false)
       await checkout.begin(null, () => {
         setIsSubmitted(true)
@@ -82,7 +85,7 @@ const Email: React.FunctionComponent<
             {!isSubmitted && (
               <div>
                 <Formik
-                  initialValues={{email: ''}}
+                  initialValues={{email: typedEmail.current}}
                   validationSchema={loginSchema}
                   onSubmit={(values) => {
                     track('checkout: submitted email', {
