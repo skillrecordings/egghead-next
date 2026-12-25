@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import * as React from 'react'
-import {fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import Email from '@/pages/pricing/email'
 import PricingWidget from '@/components/pricing/pricing-widget'
 import {useViewer} from '@/context/viewer-context'
@@ -75,6 +75,7 @@ it('sends a typed email directly to checkout without an account-status nudge', a
       email: 'known-pro@example.com',
       quantity: 1,
       coupon: undefined,
+      onStillHere: expect.any(Function),
     }),
   )
   expect(screen.queryByText(/already got a pro account/)).toBeNull()
@@ -117,4 +118,25 @@ it('lets a signed-in free viewer proceed to checkout with their token', () => {
     coupon: undefined,
   })
   expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('offers the form again when the buyer is still here', async () => {
+  const typeAndPay = () => {
+    fireEvent.change(screen.getByRole('textbox', {name: 'Email address'}), {
+      target: {value: 'buyer@example.com'},
+    })
+    fireEvent.click(screen.getByRole('button', {name: 'Proceed to Payment'}))
+  }
+  render(<Email priceId="test-price" coupon={undefined} />)
+  typeAndPay()
+  expect(await screen.findByText('Redirecting to Stripe payments')).toBeTruthy()
+  act(() => checkout.mock.calls[0][0].onStillHere!())
+  expect(screen.queryByText('Redirecting to Stripe payments')).toBeNull()
+
+  checkout.mockRejectedValueOnce(new Error('Failed to load Stripe.js'))
+  typeAndPay()
+  expect(await screen.findByText(/Failed to load Stripe.js/)).toBeTruthy()
+  typeAndPay()
+  await waitFor(() => expect(checkout).toHaveBeenCalledTimes(3))
+  expect(screen.queryByText(/Failed to load Stripe.js/)).toBeNull()
 })

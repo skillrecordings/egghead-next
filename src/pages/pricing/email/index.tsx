@@ -50,7 +50,9 @@ const Email: React.FunctionComponent<
           email,
           quantity,
           coupon,
+          onStillHere: () => setIsSubmitted(false),
         }).catch((error) => {
+          setIsSubmitted(false)
           setIsError(error)
         })
       })
@@ -72,7 +74,12 @@ const Email: React.FunctionComponent<
             </h2>
             <NewMembershipLinks />
             {checkout.error && <p role="alert">{checkout.error}</p>}
-            {!isSubmitted && !isError && (
+            {isError && (
+              <ReactMarkdown className="pb-6 prose text-center dark:prose-dark sm:dark:prose-xl-dark sm:prose-xl">
+                {isError.toString()}
+              </ReactMarkdown>
+            )}
+            {!isSubmitted && (
               <div>
                 <Formik
                   initialValues={{email: ''}}
@@ -131,16 +138,11 @@ const Email: React.FunctionComponent<
                 </Formik>
               </div>
             )}
-            {isSubmitted && !isError && (
+            {isSubmitted && (
               <div className="flex items-center justify-center py-16">
                 <Spinner className="mr-2" />
                 <p>Redirecting to Stripe payments</p>
               </div>
-            )}
-            {isError && (
-              <ReactMarkdown className="py-16 prose text-center dark:prose-dark sm:dark:prose-xl-dark sm:prose-xl">
-                {isError.toString()}
-              </ReactMarkdown>
             )}
           </div>
         </div>
