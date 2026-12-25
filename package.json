@@ -8,6 +8,11 @@
   "resolutions": {
     "autoprefixer": "10.4.5"
   },
+  "pnpm": {
+    "patchedDependencies": {
+      "axios@0.21.4": "patches/axios@0.21.4.patch"
+    }
+  },
   "private": true,
   "scripts": {
     "dev": "next dev",

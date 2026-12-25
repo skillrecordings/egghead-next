@@ -7,6 +7,11 @@ settings:
 overrides:
   autoprefixer: 10.4.5
 
+patchedDependencies:
+  axios@0.21.4:
+    hash: bea376bd2cf5413c7323b4b31db2ef5e6e62e9500455fb32395a3509b8ed26eb
+    path: patches/axios@0.21.4.patch
+
 importers:
 
   .:
@@ -731,7 +736,7 @@ importers:
         version: 10.4.5(postcss@8.5.6)
       axios:
         specifier: ^0.21.4
-        version: 0.21.4
+        version: 0.21.4(patch_hash=bea376bd2cf5413c7323b4b31db2ef5e6e62e9500455fb32395a3509b8ed26eb)
       babel-eslint:
         specifier: ^10.0.0
         version: 10.1.0(eslint@7.32.0)
@@ -20167,7 +20172,7 @@ snapshots:
 
   axe-core@4.11.0: {}
 
-  axios@0.21.4:
+  axios@0.21.4(patch_hash=bea376bd2cf5413c7323b4b31db2ef5e6e62e9500455fb32395a3509b8ed26eb):
     dependencies:
       follow-redirects: 1.15.11
     transitivePeerDependencies:
