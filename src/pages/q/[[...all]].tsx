@@ -351,8 +351,21 @@ const isCanonicalStaticSearchPath = (path: string) => {
   return isCanonicalSearchBrowseState(searchState)
 }
 
+// A build spends the Rails request limit on lessons first, so instructor pages
+// built after them were saved without the instructor. Each is made on its first
+// visit instead, which waits for Rails.
+const needsInstructor = (path: string) => {
+  const all = path
+    .replace(/^\/q\/?/, '')
+    .split('/')
+    .filter(Boolean)
+  return getInstructorsFromSearchState(parseUrl({all})).length === 1
+}
+
 export const getStaticPaths: GetStaticPaths = async () => {
-  const canonicalHotPaths = HOT_SEARCH_PATHS.filter(isCanonicalStaticSearchPath)
+  const canonicalHotPaths = HOT_SEARCH_PATHS.filter(
+    (path) => isCanonicalStaticSearchPath(path) && !needsInstructor(path),
+  )
 
   console.log(
     JSON.stringify({
@@ -415,6 +428,7 @@ export const getStaticProps: GetStaticProps = withStaticPropsLogging(
       }
 
       let initialInstructor = null
+      let instructorFailed = false
 
       if (selectedInstructors.length === 1) {
         const instructorSlug =
@@ -422,6 +436,7 @@ export const getStaticProps: GetStaticProps = withStaticPropsLogging(
         try {
           initialInstructor = await loadInstructor(instructorSlug)
         } catch (error) {
+          instructorFailed = true
           console.error(error)
         }
       }
@@ -446,7 +461,7 @@ export const getStaticProps: GetStaticProps = withStaticPropsLogging(
           noIndexInitial,
           initialInstructor,
         },
-        revalidate: SEARCH_REVALIDATE_SECONDS,
+        revalidate: instructorFailed ? 60 : SEARCH_REVALIDATE_SECONDS,
       }
     } catch (error) {
       console.error(
