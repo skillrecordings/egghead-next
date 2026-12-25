@@ -61,6 +61,8 @@ export function endToken(token: unknown) {
       body: new URLSearchParams({token}),
       credentials: 'omit',
       keepalive: true,
+      // Our token goes to Rails or nowhere.
+      redirect: 'error',
       signal: limit.signal,
     })
       .catch(() => {})
