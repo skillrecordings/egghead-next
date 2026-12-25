@@ -318,21 +318,29 @@ describe("the last person's cio_id on a shared browser", () => {
   })
 
   test("goes when somebody's sign-in link fails while they're signed in", async () => {
-    Object.assign(window, {
+    const realWindow = global.window
+    const realDocument = global.document
+    global.window = {
+      ...realWindow,
       location: {
         href: 'https://egghead.io/redirect#error=x',
         pathname: '/redirect',
         search: '',
       },
       history: {state: null, replaceState: jest.fn()},
-    })
-    Object.assign(global, {document: {title: ''}})
+    } as any
+    global.document = {title: ''} as any
     const auth = new Auth()
     jest
       .mocked(auth.eggheadAuth.token.getToken)
       .mockRejectedValue(new Error('refused'))
 
-    await expect(auth.handleAuthentication()).rejects.toThrow('refused')
+    try {
+      await expect(auth.handleAuthentication()).rejects.toThrow('refused')
+    } finally {
+      global.window = realWindow
+      global.document = realDocument
+    }
 
     for (const name of [
       CIO_IDENTIFIER_KEY,

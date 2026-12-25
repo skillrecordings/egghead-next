@@ -5,6 +5,7 @@ import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import useCio from '../hooks/use-cio'
+import {emailTopic, useEmailPreference} from '../hooks/use-email-preference'
 import Link from 'next/link'
 
 const tracer = getTracer('lesson-page')
@@ -15,7 +16,7 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
 
     return {
       props: {
-        to: query?.to || 'all',
+        to: emailTopic(query?.to),
       },
     }
   },
@@ -24,29 +25,38 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
 const Confirmed: React.FunctionComponent<
   React.PropsWithChildren<{to: string}>
 > = ({to}) => {
-  const {subscriber, loadingSubscriber, cioIdentify} = useCio()
-  // /api/cio-subscriber only includes the email for the logged-in owner of the
+  const {subscriber, loadingSubscriber, lookupFailed} = useCio()
+  // /api/cio-subscriber only includes attributes for the logged-in owner of the
   // contact, the same check /api/cio/identify uses to allow re-subscribing.
-  const canResubscribe = Boolean(subscriber?.email)
+  const canResubscribe = Boolean(subscriber?.attributes)
 
-  React.useEffect(() => {
-    if (subscriber && canResubscribe) {
-      switch (to) {
-        case 'all':
-          cioIdentify(subscriber.id, {
-            unsubscribed: false,
-          })
-          break
-        default:
-          cioIdentify(subscriber.id, {
-            [`unsubscribed_from_${to.toLowerCase()}`]: false,
-          })
-          break
-      }
-    }
-  }, [subscriber])
+  const {saved, gaveUp} = useEmailPreference(
+    canResubscribe ? subscriber?.id : undefined,
+    to,
+    false,
+  )
 
-  if (loadingSubscriber) return <EmailConfirmation>{null}</EmailConfirmation>
+  const isWaiting = loadingSubscriber || (canResubscribe && saved === undefined)
+  if (saved === false || lookupFailed || (isWaiting && gaveUp)) {
+    return (
+      <EmailConfirmation>
+        <h1>We couldn't re-subscribe you.</h1>
+        <p>
+          Email <a href="mailto:support@egghead.io">support@egghead.io</a> from
+          the address you want our emails sent to, and we'll put you back on the
+          list.
+        </p>
+      </EmailConfirmation>
+    )
+  }
+
+  if (isWaiting) {
+    return (
+      <EmailConfirmation>
+        <p>Re-subscribing…</p>
+      </EmailConfirmation>
+    )
+  }
 
   if (!canResubscribe) {
     return (

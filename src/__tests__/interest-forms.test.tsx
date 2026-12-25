@@ -15,9 +15,12 @@ jest.mock('@/utils/cio/submit-interest', () => ({
 jest.mock('@/utils/analytics', () => ({
   track: (...args: unknown[]) => mockTrack(...args),
 }))
+const mockIdentify = jest.fn()
+let mockSubscriber: {id: string} | undefined
 jest.mock('@/hooks/use-cio', () => ({
   __esModule: true,
-  default: () => ({subscriber: undefined, cioIdentify: jest.fn()}),
+  default: () => ({subscriber: mockSubscriber, cioIdentify: jest.fn()}),
+  cioIdentify: (...args: unknown[]) => mockIdentify(...args),
 }))
 jest.mock('@/context/viewer-context', () => ({
   useViewer: () => ({viewer: undefined}),
@@ -32,6 +35,8 @@ jest.mock('@/components/pricing/lifetime/active-sale', () => ({
 const EMAIL = 'someone@example.com'
 
 beforeEach(() => {
+  mockSubscriber = undefined
+  mockIdentify.mockReset()
   mockSubmit.mockReset()
   mockTrack.mockReset()
 })
@@ -76,6 +81,20 @@ test.each(forms)('%s: says so when it did not work', async (...form) => {
   expect(message.textContent).toMatch(/try again, or email support@egghead\.io/)
   expect(message.className).toContain('text-gray-600')
   expect(screen.queryByText(thanks)).toBeNull()
+  expect(mockTrack).not.toHaveBeenCalled()
+})
+
+test("campaign: says so when a person we know can't be saved", async () => {
+  mockSubscriber = {id: 'co_someone'}
+  mockIdentify.mockRejectedValueOnce({response: {status: 502}})
+  render(<CampaignForm campaignAttribute="project_club" />)
+  fillIn()
+
+  expect(await screen.findByText('Something went wrong!')).toBeTruthy()
+  expect(mockIdentify).toHaveBeenCalledWith('co_someone', {
+    email: EMAIL,
+    project_club: 'yes',
+  })
   expect(mockTrack).not.toHaveBeenCalled()
 })
 

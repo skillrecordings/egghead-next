@@ -18,6 +18,21 @@ function removeBoth(name: string) {
   cookie.remove(name, {path: '/'})
 }
 
+function decoded(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+// `cookie.get` only sees the first.
+const copiesOf = (name: string) =>
+  document.cookie
+    .split('; ')
+    .filter((pair) => pair.startsWith(`${name}=`))
+    .map((pair) => decoded(pair.slice(name.length + 1)))
+
 function resetTracker() {
   try {
     // `push` works before the script has loaded, and `reset` doesn't.
@@ -61,7 +76,9 @@ export function saveCioIdFromLink(id: string) {
 export function forgetEndedSessionCioId() {
   if (!isFromLink) {
     saveCioIdCookie(null)
-  } else if (cookie.get(TRACKER_ID_KEY) !== cookie.get(CIO_IDENTIFIER_KEY)) {
+  } else if (
+    copiesOf(TRACKER_ID_KEY).some((id) => id !== cookie.get(CIO_IDENTIFIER_KEY))
+  ) {
     // No reset: the script may be about to identify the person in the link.
     removeBoth(TRACKER_ID_KEY)
   }

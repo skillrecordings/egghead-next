@@ -1,7 +1,7 @@
 import * as React from 'react'
 import {track} from '@/utils/analytics'
 import EmailForm from '../cta/email/email-form'
-import useCio from '@/hooks/use-cio'
+import useCio, {cioIdentify} from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
 import {submitInterest} from '@/utils/cio/submit-interest'
 
@@ -12,7 +12,7 @@ const EmailEntryForm: React.FC<React.PropsWithChildren<any>> = ({
   subTitle,
   buttonText = 'submit',
 }) => {
-  const {subscriber, cioIdentify} = useCio()
+  const {subscriber} = useCio()
   const {viewer} = useViewer()
 
   const onSubmit = async (values: any) => {
@@ -22,6 +22,7 @@ const EmailEntryForm: React.FC<React.PropsWithChildren<any>> = ({
     const answer = {[campaignAttribute]: 'yes'}
 
     if (id) {
+      // The one that rejects, so the form can say it didn't work.
       await cioIdentify(id, {
         email: subscriber?.email || viewer?.email || email,
         ...answer,

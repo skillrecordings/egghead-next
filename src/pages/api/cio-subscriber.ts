@@ -146,6 +146,8 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
   setupHttpTracing({name: cioSubscriber.name, tracer, req, res})
   const startTime = Date.now()
   const requestId = req.headers['x-egghead-request-id'] as string | undefined
+  // Unless there's an answer worth keeping: see `allowBriefReuse`.
+  res.setHeader('Cache-Control', 'private, no-store')
 
   if (req.method !== 'GET') {
     logEvent('warn', 'cio_subscriber_skip', {

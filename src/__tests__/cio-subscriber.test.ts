@@ -219,4 +219,26 @@ describe('/api/cio-subscriber', () => {
       Vary: 'Cookie',
     })
   })
+
+  test.each<[string, string | undefined, () => void]>([
+    ['no cookies', undefined, () => {}],
+    ['nobody we know', 'other=1', () => {}],
+    [
+      'someone opted out',
+      `${ACCESS_TOKEN_KEY}=good-token; cio_id=someone`,
+      () => mockEggGet.mockResolvedValue({data: {opted_out: true}}),
+    ],
+    [
+      'an error',
+      `${ACCESS_TOKEN_KEY}=good-token`,
+      () => delete process.env.CUSTOMER_IO_APPLICATION_API_KEY,
+    ],
+  ])('an answer for %s is never kept', async (_name, cookie, given) => {
+    given()
+
+    const res = await call(cookie)
+
+    expect(res.body).toBeUndefined()
+    expect(res.headers['Cache-Control']).toBe('private, no-store')
+  })
 })
