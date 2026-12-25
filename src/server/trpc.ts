@@ -34,6 +34,7 @@ const logMiddleware = t.middleware(
     const error_message = sanitizeErrorMessage(trpcError?.message)
     const error_code = trpcError?.code ?? null
     const error_name = trpcError?.name ?? null
+    const upstream_status = trpcError?.cause?.response?.status
     const error_fingerprint =
       error_message || error_code
         ? fnv1a32(`${String(error_code ?? '')}:${String(error_message ?? '')}`)
@@ -74,6 +75,7 @@ const logMiddleware = t.middleware(
             error_name,
             error_message,
             error_fingerprint,
+            upstream_status,
           }
         : {}),
       ...(authDiag ?? {}),

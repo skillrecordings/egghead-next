@@ -17,6 +17,7 @@ jest.mock('@/utils/typesense-host', () => ({
 // sec-20261201-002: the public instructor feeds must never carry an email.
 describe('instructor feed privacy', () => {
   const search = jest.fn()
+  const collections = jest.fn(() => ({documents: () => ({search})}))
 
   beforeEach(() => {
     jest.mocked(pgQuery).mockResolvedValue({
@@ -34,7 +35,7 @@ describe('instructor feed privacy', () => {
     jest.mocked(Typesense.Client).mockImplementation(
       () =>
         ({
-          collections: () => ({documents: () => ({search})}),
+          collections,
         } as unknown as InstanceType<typeof Typesense.Client>),
     )
     jest
@@ -70,18 +71,23 @@ describe('instructor feed privacy', () => {
     )
   })
 
-  it('searches with the search-only key', async () => {
+  it('searches the public collection with the search-only key', async () => {
     const env = process.env
     process.env = {
       ...env,
       NEXT_PUBLIC_TYPESENSE_API_KEY: 'search-only',
       TYPESENSE_WRITE_API_KEY: 'can-write',
+      TYPESENSE_COLLECTION_NAME: 'somewhere-else',
     }
-    await getInstructorFeed('ada-lovelace')
-    process.env = env
+    try {
+      await getInstructorFeed('ada-lovelace')
+    } finally {
+      process.env = env
+    }
     expect(Typesense.Client).toHaveBeenCalledWith(
       expect.objectContaining({apiKey: 'search-only'}),
     )
+    expect(collections).toHaveBeenCalledWith('content_production')
   })
 
   it('serves the current instructor at an old address', async () => {

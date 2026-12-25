@@ -1,8 +1,10 @@
 /**
  * @jest-environment node
  */
+import {readFileSync} from 'fs'
 import http from 'http'
 import type {AddressInfo} from 'net'
+import {join} from 'path'
 import {inspect} from 'util'
 import type {AxiosStatic} from 'axios'
 
@@ -17,6 +19,9 @@ let origin: string
 let axios: AxiosStatic
 // The newer copy that comes with Typesense and Slack.
 let newerAxios: AxiosStatic
+const newerAxiosPath = require.resolve('axios', {
+  paths: [require.resolve('typesense')],
+})
 let sentTokens: Array<string | undefined>
 let drop: boolean
 let logged: unknown[][]
@@ -40,9 +45,7 @@ beforeAll(async () => {
   process.env.NEXT_PUBLIC_AUTH_DOMAIN = origin
   process.env.NEXT_PUBLIC_CLIENT_ID = 'made-up-client'
   axios = require('axios')
-  newerAxios = require(require.resolve('axios', {
-    paths: [require.resolve('typesense')],
-  }))
+  newerAxios = require(newerAxiosPath)
 })
 
 afterAll(async () => {
@@ -200,6 +203,7 @@ it('logs a refused GraphQL call without its request', async () => {
   expect(call).toMatchObject({
     path: 'user.contactIdForEmail',
     error_message: 'GraphQL Error (Code: 403)',
+    upstream_status: 403,
     auth_has_access_cookie: true,
   })
   const printed = logged.flat().join('\n')
@@ -255,6 +259,18 @@ it('shows no request for a failed Typesense call', async () => {
   expect(error).toMatchObject({message: 'socket hang up', isAxiosError: true})
   expect(error.config.headers['X-TYPESENSE-API-KEY']).toBe(TOKEN)
   expectNothingPrivate(everyPrint(error))
+})
+
+// Node's require loads the first, so the tests here only run that one.
+it.each([
+  'dist/node/axios.cjs',
+  'dist/browser/axios.cjs',
+  'lib/core/AxiosError.js',
+])('has the patch in %s of the newer axios', (file) => {
+  const source = readFileSync(join(newerAxiosPath, '../../..', file), 'utf8')
+
+  expect(source.match(/ keepOutOfLogs\((this|axiosError)\);/g)).toHaveLength(2)
+  expect(source).not.toMatch(/toJSONObject\(this\.config\)/)
 })
 
 it('keeps the request hidden when the newer axios copies an error', async () => {
