@@ -34,6 +34,8 @@ test.each(canonical)('does not redirect equivalent parameters: %s', (path) => {
 const changes = [
   ['/q?tags=react', '/q/react'],
   ['/q/resources-by-hiro', '/q/resources-by-hiroko'],
+  ['/q/resources-by-kassandra-perch', '/q/resources-by-kassian-rosner-wren'],
+  ['/q/resources-by-ramon-huidobro', '/q/resources-by-carmen-huidobro'],
   [
     '/q?instructors=kentcdodds&type=course',
     '/q?type=course&instructors=kent-c-dodds',
