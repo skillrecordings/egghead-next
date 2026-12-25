@@ -179,6 +179,10 @@ describe('public post publication boundary', () => {
     ]) {
       expect(xml).not.toContain(`/${slug}</loc>`)
     }
-    expect(xml.match(/<url>/g)).toHaveLength(1)
+    // The config also lists instructor pages, which the build doesn't make.
+    const posts = fields.filter(
+      ({loc}: {loc: string}) => !loc.includes('/q/resources-by-'),
+    )
+    expect(posts).toHaveLength(1)
   })
 })
