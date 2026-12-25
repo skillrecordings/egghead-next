@@ -1,23 +1,6 @@
-// The plain import adds Stripe's script to every page, whether it's used or not.
-import {loadStripe} from '@stripe/stripe-js/pure'
 import axios from '@/utils/configured-axios'
+import {getStripe} from '@/utils/load-stripe'
 import cookie from '../../utils/cookies'
-
-let stripePromise: ReturnType<typeof loadStripe> | null = null
-
-const getStripePromise = () => {
-  const publicKey = process.env.NEXT_PUBLIC_STRIPE_PUBLIC_KEY
-
-  if (!publicKey) {
-    throw new Error('no Stripe public key found')
-  }
-
-  if (!stripePromise) {
-    stripePromise = loadStripe(publicKey)
-  }
-
-  return stripePromise
-}
 
 // make a Stripe checkout session for a one-off Sellable Purchase
 export const redirectToStandardCheckout = async (options: {
@@ -75,9 +58,9 @@ export const redirectToStandardCheckout = async (options: {
         console.error(data.error)
         throw new Error(data.error)
       } else {
-        getStripePromise().then((stripe: any) => {
+        return getStripe().then((stripe: any) => {
           if (!stripe) throw new Error('Stripe not loaded 😭')
-          stripe
+          return stripe
             .redirectToCheckout({
               sessionId: data.id,
             })
@@ -125,9 +108,9 @@ export const redirectToSubscriptionCheckout = async (options: {
         console.error(data.error)
         throw new Error(data.error)
       } else {
-        getStripePromise().then((stripe: any) => {
+        return getStripe().then((stripe: any) => {
           if (!stripe) throw new Error('Stripe not loaded 😭')
-          stripe
+          return stripe
             .redirectToCheckout({
               sessionId: data.id,
             })

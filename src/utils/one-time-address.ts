@@ -17,7 +17,7 @@ declare global {
  * and leaves the rest of the address out of the next page's referrer.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
-  var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id)=/i;
+  var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id|show-as-user)=/i;
   var paths = /^\\/+(redirect|discord\\/callback|team-invite|gifts\\/claim|account-ownership-transfer|email-change-request)(\\/|$)/i;
   var hash = location.hash;
   if (!paths.test(location.pathname) && !values.test(location.search + hash.replace('#', '&'))) return;

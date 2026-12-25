@@ -7,7 +7,10 @@ const FIRST_ADDRESS_KEYS = ['$initial_person_info', '$client_session_props']
 export function forgetSignInAddress(client: typeof posthog) {
   for (const key of FIRST_ADDRESS_KEYS) {
     const saved = client.get_property(key)
-    if (saved && /access_token(=|%3D)/i.test(JSON.stringify(saved))) {
+    if (
+      saved &&
+      /(access_token|show-as-user)(=|%3D)/i.test(JSON.stringify(saved))
+    ) {
       client.unregister(key)
     }
   }

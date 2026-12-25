@@ -177,6 +177,7 @@ const oneTime = [
   `/privacy${signIn}`,
   `/redirect?show-as-user=${viewedAs}${signIn}`,
   `/privacy?show-as-user=${viewedAs}${signIn}`,
+  `/privacy?show-as-user=${viewedAs}`,
   `/blocked${signIn}`,
   `/redirect#error=x&state=${secret}`,
   `/discord/callback?code=${secret}`,

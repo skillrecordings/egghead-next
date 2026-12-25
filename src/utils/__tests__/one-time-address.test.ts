@@ -39,6 +39,7 @@ describe('a one-time address', () => {
     '/redirect?show-as-user=someone%40example.com#access_token=abc',
     '/redirect/#error=x',
     '/courses/one?show-as-user=someone%40example.com#access_token=abc',
+    '/courses/one?show-as-user=someone%40example.com',
     '/anything#state=1&access_token=abc',
     '/anything?token=abc',
     '/discord/callback?code=abc',
@@ -140,11 +141,14 @@ describe('trackers', () => {
     expect((window as any)._cio.identify).toHaveBeenCalled()
   })
 
-  it('forget a sign-in address PostHog saved earlier, and nothing else', () => {
+  it.each([
+    'https://egghead.io/redirect#access_token=abc',
+    'https://egghead.io/courses/one?show-as-user=a%40example.com',
+  ])('forget a saved %s, and nothing else', (address) => {
     open('/pricing')
     const {forgetSignInAddress} = require('@/lib/posthog-client')
     const saved: Record<string, any> = {
-      $initial_person_info: {u: 'https://egghead.io/redirect#access_token=abc'},
+      $initial_person_info: {u: address},
       $client_session_props: {props: {u: 'https://egghead.io/pricing'}},
     }
     const unregister = jest.fn()
