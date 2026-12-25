@@ -16,6 +16,8 @@ jest.mock('@/utils/typesense-host', () => ({
 
 // sec-20261201-002: the public instructor feeds must never carry an email.
 describe('instructor feed privacy', () => {
+  const search = jest.fn()
+
   beforeEach(() => {
     jest.mocked(pgQuery).mockResolvedValue({
       rows: [
@@ -28,7 +30,7 @@ describe('instructor feed privacy', () => {
         },
       ],
     } as unknown as Awaited<ReturnType<typeof pgQuery>>)
-    const search = jest.fn().mockResolvedValue({hits: []})
+    search.mockResolvedValue({hits: []})
     jest.mocked(Typesense.Client).mockImplementation(
       () =>
         ({
@@ -65,6 +67,17 @@ describe('instructor feed privacy', () => {
     })
     expect(JSON.stringify(options)).not.toContain(
       'should-not-appear@example.com',
+    )
+  })
+
+  it('serves the current instructor at an old address', async () => {
+    await getInstructorFeed('hiro-nishimura')
+    const [, params] = jest.mocked(pgQuery).mock.calls[0]
+    expect(params).toEqual(['hiroko-nishimura'])
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filter_by: 'instructor.slug:=hiroko-nishimura',
+      }),
     )
   })
 })
