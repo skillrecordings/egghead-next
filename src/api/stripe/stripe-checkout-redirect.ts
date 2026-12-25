@@ -1,4 +1,5 @@
-import {loadStripe} from '@stripe/stripe-js'
+// The plain import adds Stripe's script to every page, whether it's used or not.
+import {loadStripe} from '@stripe/stripe-js/pure'
 import axios from '@/utils/configured-axios'
 import cookie from '../../utils/cookies'
 

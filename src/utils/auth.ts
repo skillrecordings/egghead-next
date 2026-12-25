@@ -8,6 +8,7 @@ import saveCioIdCookie, {
 } from './cio/save-cio-id-cookie'
 import * as serverCookie from 'cookie'
 import getAccessTokenFromCookie from './get-access-token-from-cookie'
+import {forgetSignInReturn, signInReturn} from './one-time-address'
 import {logEvent} from './structured-log'
 import {serializeUserCookie} from './user-cookie'
 import {
@@ -261,7 +262,9 @@ export default class Auth {
         reject('no localstorage')
       }
       if (typeof window !== 'undefined') {
-        const uri = window.location.href
+        const [address] = window.location.href.split('#')
+        const uri = `${address}${signInReturn()}`
+        forgetSignInReturn()
         window.history.replaceState(
           window.history.state,
           document.title,

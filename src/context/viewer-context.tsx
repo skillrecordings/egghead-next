@@ -8,6 +8,7 @@ import isEmpty from 'lodash/isEmpty'
 import getAccessTokenFromCookie from '../utils/get-access-token-from-cookie'
 import useTokenSigner from '../hooks/use-token-signer'
 import useAffiliateAssigner from '../hooks/use-affiliate-assigner'
+import {forgetSignInReturn, signInReturn} from '@/utils/one-time-address'
 import {getAbilityFromToken, canDoNothingAbility} from '@/server/ability'
 
 export const auth = new Auth()
@@ -71,7 +72,7 @@ function useAuthedViewer() {
 
     const querySearch = queryString.parse(window.location.search)
     const viewAsUser = get(querySearch, 'show-as-user')
-    const queryHash = queryString.parse(window.location.hash)
+    const queryHash = queryString.parse(signInReturn())
     const accessToken = get(queryHash, 'access_token')
     const noAccessTokenFound = isEmpty(accessToken)
     const viewerIsPresent = !isEmpty(viewerId)
@@ -147,6 +148,7 @@ function useAuthedViewer() {
     }
 
     const loadBecomeViewer = async () => {
+      forgetSignInReturn()
       auth.becomeUser(viewAsUser, accessToken)?.then((viewer) => {
         setAuthFailed(!viewer)
         setViewer(viewer)

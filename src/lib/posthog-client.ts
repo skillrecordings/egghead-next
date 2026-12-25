@@ -1,13 +1,27 @@
 import posthog from 'posthog-js'
+import {allowsThirdPartyScripts} from '@/utils/one-time-address'
+
+// Clear a saved first address.
+const FIRST_ADDRESS_KEYS = ['$initial_person_info', '$client_session_props']
+
+export function forgetSignInAddress(client: typeof posthog) {
+  for (const key of FIRST_ADDRESS_KEYS) {
+    const saved = client.get_property(key)
+    if (saved && /access_token(=|%3D)/i.test(JSON.stringify(saved))) {
+      client.unregister(key)
+    }
+  }
+}
 
 class PosthogClient {
   static init() {
-    if (typeof window !== 'undefined') {
+    if (allowsThirdPartyScripts()) {
       posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY || '', {
         api_host:
           process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://app.posthog.com',
         // Enable debug mode in development
         loaded: (posthog) => {
+          forgetSignInAddress(posthog)
           if (process.env.NODE_ENV === 'development') posthog.debug()
         },
         capture_pageview: false, // Disable automatic pageview capture, as we capture manually
