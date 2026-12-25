@@ -2,6 +2,7 @@ import {initTRPC} from '@trpc/server'
 import {TrpcContext} from '@/app/api/trpc/[trpc]/route'
 import {transformer} from './transformer'
 import {ACCESS_TOKEN_KEY} from '@/utils/auth'
+import {sanitizeErrorMessage} from '@/utils/sanitize-error-message'
 
 function fnv1a32(input: string): string {
   // Small, stable fingerprint for grouping high-cardinality strings in logs.
@@ -12,25 +13,6 @@ function fnv1a32(input: string): string {
     hash = Math.imul(hash, 16777619)
   }
   return (hash >>> 0).toString(16).padStart(8, '0')
-}
-
-function sanitizeErrorMessage(input: unknown): string | null {
-  if (input == null) return null
-  const raw = typeof input === 'string' ? input : String(input)
-
-  // Avoid leaking secrets/PII in logs.
-  const redacted = raw
-    .replace(/Bearer\\s+[A-Za-z0-9._\\-]+/g, 'Bearer [redacted]')
-    .replace(/(sk|rk|pk)_(live|test)_[A-Za-z0-9]+/g, '[redacted_key]')
-    .replace(
-      /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g,
-      '[redacted_email]',
-    )
-
-  const oneLine = redacted.replace(/\\s+/g, ' ').trim()
-  if (!oneLine) return null
-  const max = 300
-  return oneLine.length > max ? `${oneLine.slice(0, max)}...` : oneLine
 }
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -52,6 +34,7 @@ const logMiddleware = t.middleware(
     const error_message = sanitizeErrorMessage(trpcError?.message)
     const error_code = trpcError?.code ?? null
     const error_name = trpcError?.name ?? null
+    const upstream_status = trpcError?.cause?.response?.status
     const error_fingerprint =
       error_message || error_code
         ? fnv1a32(`${String(error_code ?? '')}:${String(error_message ?? '')}`)
@@ -70,8 +53,6 @@ const logMiddleware = t.middleware(
         auth_has_access_cookie: hasAccessCookie,
         auth_has_user_cookie: hasUserCookie,
         auth_token_len: tokenVal ? tokenVal.length : 0,
-        // First 8 chars: enough to identify token generation/format, not a secret
-        auth_token_prefix: tokenVal ? tokenVal.slice(0, 8) : null,
         auth_user_id_from_cookie: trpcCtx.userId ?? null,
       }
     }
@@ -94,6 +75,7 @@ const logMiddleware = t.middleware(
             error_name,
             error_message,
             error_fingerprint,
+            upstream_status,
           }
         : {}),
       ...(authDiag ?? {}),
