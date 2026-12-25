@@ -6,5 +6,7 @@ const INSTRUCTOR_SLUG_ALIASES: Record<string, string> = {
 }
 
 export const normalizeInstructorSlug = (slug = '') => {
-  return INSTRUCTOR_SLUG_ALIASES[slug] ?? slug
+  return Object.prototype.hasOwnProperty.call(INSTRUCTOR_SLUG_ALIASES, slug)
+    ? INSTRUCTOR_SLUG_ALIASES[slug]
+    : slug
 }
