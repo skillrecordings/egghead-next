@@ -28,6 +28,7 @@ import '@/utils/axios-request-id'
 import {PostHogProvider} from 'posthog-js/react'
 import PosthogClient from '@/lib/posthog-client'
 import {allowsThirdPartyScripts} from '@/utils/one-time-address'
+import {loadStripeScript} from '@/utils/load-stripe'
 import {HeaderBannerProvider} from '@/components/app/header/banner-context'
 
 declare global {
@@ -80,7 +81,7 @@ const App: React.FC<React.PropsWithChildren<AppProps>> = ({
   React.useEffect(() => {
     initDebugLogger()
     // Stripe asks for its script on every page, to spot fraud.
-    if (allowsThirdPartyScripts()) import('@stripe/stripe-js').catch(() => {})
+    if (allowsThirdPartyScripts()) loadStripeScript().catch(() => {})
   }, [])
 
   React.useEffect(() => {
