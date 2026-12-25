@@ -16,13 +16,14 @@ let server: http.Server
 let origin: string
 let axios: AxiosStatic
 let sentTokens: Array<string | undefined>
+let drop: boolean
 let logged: unknown[][]
 const env = {...process.env}
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     sentTokens.push(req.headers.authorization)
-    if (req.url === '/drop') return void req.socket.destroy()
+    if (drop || req.url === '/drop') return void req.socket.destroy()
     if (req.url === '/slow') return
     res.writeHead(500, {
       'content-type': 'application/json',
@@ -46,6 +47,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   sentTokens = []
+  drop = false
   logged = []
   METHODS.forEach((method) =>
     jest.spyOn(console, method).mockImplementation((...args) => {
@@ -92,9 +94,54 @@ it('logs a failed tRPC call without the request', async () => {
       event: 'trpc.internal_error',
       code: 'INTERNAL_SERVER_ERROR',
       path: 'user.accountsForCurrent',
+      error_name: 'Error',
       upstream_status: 500,
     }),
   )
+})
+
+it('says what kind of error it was without quoting the cookie', async () => {
+  const {NextRequest} = require('next/server')
+  const {GET} = require('@/app/api/trpc/[trpc]/route')
+
+  await GET(
+    new NextRequest(`${origin}/api/trpc/healthcheck`, {
+      headers: {cookie: `eh_user=${TOKEN}`},
+    }),
+  )
+
+  expect(logged.flat()).toContain(
+    JSON.stringify({
+      event: 'trpc.internal_error',
+      code: 'INTERNAL_SERVER_ERROR',
+      error_name: 'SyntaxError',
+    }),
+  )
+  expect(logged.flat().join('\n')).not.toContain(TOKEN.slice(0, 8))
+})
+
+it("logs a failed connection's code", async () => {
+  const {NextRequest} = require('next/server')
+  const {GET} = require('@/app/api/trpc/[trpc]/route')
+  const {ACCESS_TOKEN_KEY} = require('@/utils/auth')
+  drop = true
+
+  await GET(
+    new NextRequest(`${origin}/api/trpc/user.accountsForCurrent`, {
+      headers: {cookie: `${ACCESS_TOKEN_KEY}=${TOKEN}`},
+    }),
+  )
+
+  expect(logged.flat()).toContain(
+    JSON.stringify({
+      event: 'trpc.internal_error',
+      code: 'INTERNAL_SERVER_ERROR',
+      path: 'user.accountsForCurrent',
+      error_name: 'Error',
+      error_code: 'ECONNRESET',
+    }),
+  )
+  expectNothingPrivate(logged.flat().map(everyPrint).join('\n'))
 })
 
 it('logs a caught error in another route without the request', async () => {
@@ -128,14 +175,14 @@ describe.each([
   ['an instance made with axios.create()', () => axios.create()],
 ])('an error from %s', (_name, client) => {
   it.each([
-    ['refused', '/', 'Request failed with status code 500'],
-    ['dropped', '/drop', 'socket hang up'],
-    ['too slow', '/slow', 'timeout of 100ms exceeded'],
-  ])('keeps the request out of a %s call', async (_kind, path, message) => {
+    ['a 500 answer', '/', 5000, 'Request failed with status code 500'],
+    ['a dropped connection', '/drop', 5000, 'socket hang up'],
+    ['no answer in time', '/slow', 100, 'timeout of 100ms exceeded'],
+  ])('shows no request for %s', async (_kind, path, timeout, message) => {
     const error = await client()
       .get(origin + path, {
         headers: {Authorization: `Bearer ${TOKEN}`},
-        timeout: 100,
+        timeout,
       })
       .catch((caught: unknown) => caught)
 
