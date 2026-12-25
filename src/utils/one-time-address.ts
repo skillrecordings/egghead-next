@@ -1,11 +1,12 @@
 // Some addresses are only for the person they were sent to: the one signing in
-// comes back to, an invite, a gift. Pages opened from one load no third-party
-// scripts, for as long as that page load lasts.
+// comes back to, an invite, a gift, or one with their email in it. Pages opened
+// from one load no third-party scripts, for as long as that page load lasts.
 
 declare global {
   interface Window {
     __oneTimeAddress?: boolean
     __signInReturn?: string
+    __showAsUser?: string
   }
 }
 
@@ -13,25 +14,49 @@ declare global {
  * Goes first in <head>, before every other script. It's plain old JavaScript
  * because nothing compiles it.
  *
- * It also takes the sign-in out of the address, for `signInReturn` to pick up,
- * and leaves the rest of the address out of the next page's referrer.
+ * It also takes the sign-in out of the address, for `signInReturn` and
+ * `showAsUser` to pick up, and leaves the rest of the address out of the next
+ * page's referrer.
+ *
+ * Going back to one of these addresses inside the app loads the page anew. This
+ * listener comes before the routers' own, so they don't see the move.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
-  var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id|show-as-user)=/i;
+  var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id|show-as-user|email)=/i;
   var paths = /^\\/+(redirect|discord\\/callback|team-invite|gifts\\/claim|account-ownership-transfer|email-change-request)(\\/|$)/i;
-  var hash = location.hash;
-  if (!paths.test(location.pathname) && !values.test(location.search + hash.replace('#', '&'))) return;
+  function oneTime() {
+    return paths.test(location.pathname) || values.test(location.search + location.hash.replace('#', '&'));
+  }
+  if (!oneTime()) {
+    addEventListener('popstate', function (event) {
+      if (!oneTime()) return;
+      event.stopImmediatePropagation();
+      var address = location.href;
+      history.replaceState(null, '', '/');
+      location.replace(address);
+    }, true);
+    return;
+  }
   window.__oneTimeAddress = true;
   var policy = document.createElement('meta');
   policy.name = 'referrer';
   policy.content = 'strict-origin';
   document.head.appendChild(policy);
+  var hash = location.hash;
+  var search = new URLSearchParams(location.search);
   if (/[#&]access_token=/i.test(hash)) {
     window.__signInReturn = hash;
-    history.replaceState(history.state, '', location.pathname + location.search);
-  } else if (/^\\/+discord\\/callback/i.test(location.pathname)) {
-    // The server gives this page its code.
-    history.replaceState(history.state, '', location.pathname);
+    hash = '';
+  }
+  if (search.has('show-as-user')) {
+    window.__showAsUser = search.get('show-as-user');
+    search.delete('show-as-user');
+  }
+  // The server gives this page its code.
+  if (/^\\/+discord\\/callback/i.test(location.pathname)) search.delete('code');
+  search = search.toString();
+  if (search !== new URLSearchParams(location.search).toString() || hash !== location.hash) {
+    history.replaceState(history.state, '', location.pathname + (search && '?' + search) + hash);
   }
 })();`
 
@@ -40,6 +65,7 @@ export function allowsThirdPartyScripts() {
 }
 
 let kept = ''
+let keptUser = ''
 
 /** The part after `#` that signing in came back with, or what's there now. */
 export function signInReturn() {
@@ -51,8 +77,23 @@ export function signInReturn() {
   return kept || window.location.hash || ''
 }
 
+/** The member that staff asked to see the site as. */
+export function showAsUser() {
+  if (typeof window === 'undefined') return ''
+  if (window.__showAsUser) {
+    // Rails sends a plus as it is, which reads as a space.
+    keptUser = window.__showAsUser.trim().replace(/ /g, '+')
+    delete window.__showAsUser
+  }
+  return keptUser
+}
+
 /** It works once, so whoever uses it forgets it. */
 export function forgetSignInReturn() {
-  if (typeof window !== 'undefined') delete window.__signInReturn
+  if (typeof window !== 'undefined') {
+    delete window.__signInReturn
+    delete window.__showAsUser
+  }
   kept = ''
+  keptUser = ''
 }

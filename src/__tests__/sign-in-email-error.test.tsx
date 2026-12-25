@@ -2,6 +2,7 @@
 import * as React from 'react'
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import LoginForm from '@/pages/login'
+import Confirm from '@/pages/confirm'
 import CreateAccount from '@/components/pages/landing/create-account'
 
 const mockRequest = jest.fn()
@@ -14,7 +15,9 @@ jest.mock('@/utils/analytics', () => ({
   default: {},
   track: jest.fn(),
 }))
-jest.mock('next/router', () => ({useRouter: () => ({push: mockPush})}))
+jest.mock('next/router', () => ({
+  useRouter: () => ({push: mockPush, query: {}}),
+}))
 jest.mock('@/components/pages/lessons/code-link', () => ({
   IconGithub: () => null,
 }))
@@ -82,6 +85,12 @@ test.each(forms)('%s: shows no error when it is sent', async (name, form) => {
 
   if (name === 'login')
     expect(await screen.findByText('Email Sent')).toBeTruthy()
-  else await waitFor(() => expect(mockPush).toHaveBeenCalled())
+  else {
+    await waitFor(() => expect(mockPush).toHaveBeenCalled())
+    // The next page says who it went to, and its address doesn't.
+    expect(mockPush.mock.calls).toEqual([['/confirm']])
+    render(<Confirm />)
+    expect(document.body.textContent).toContain(`(${EMAIL})`)
+  }
   expect(screen.queryByRole('alert')).toBeNull()
 })

@@ -49,6 +49,7 @@ describe('a one-time address', () => {
     '/email-change-request/abc',
     '/confirm/membership?session_id=cs_test_abc',
     '/confirm/forever?session_id=cs_test_abc',
+    '/confirm?email=someone%40example.com',
   ])('allows no third-party scripts on %s', (address) => {
     expect(open(address).allowsThirdPartyScripts()).toBe(false)
     expect(referrerPolicy()).toBe('strict-origin')
@@ -57,6 +58,7 @@ describe('a one-time address', () => {
   it.each([
     '/',
     '/pricing?coupon=abc&stripe=cancelled',
+    '/confirm',
     '/confirm/membership',
     '/gifts',
     '/team-invites-explained',
@@ -73,14 +75,30 @@ describe('a one-time address', () => {
     const page = open(
       '/redirect?show-as-user=a%40example.com#access_token=abc&expires_in=9',
     )
-    expect(window.location.href).toBe(
-      'http://localhost/redirect?show-as-user=a%40example.com',
-    )
+    expect(window.location.href).toBe('http://localhost/redirect')
     expect(page.signInReturn()).toBe('#access_token=abc&expires_in=9')
     expect(window.__signInReturn).toBeUndefined()
     expect(page.signInReturn()).toBe('#access_token=abc&expires_in=9')
+    expect(page.showAsUser()).toBe('a@example.com')
+    expect(window.__showAsUser).toBeUndefined()
+    expect(page.showAsUser()).toBe('a@example.com')
     page.forgetSignInReturn()
     expect(page.signInReturn()).toBe('')
+    expect(page.showAsUser()).toBe('')
+  })
+
+  it('takes out only that, and reads a plus as a plus', () => {
+    const page = open('/courses/one?a=1&show-as-user=a+b@example.com&c=2#t=30')
+    expect(window.location.href).toBe(
+      'http://localhost/courses/one?a=1&c=2#t=30',
+    )
+    expect(page.showAsUser()).toBe('a+b@example.com')
+  })
+
+  it('leaves the rest as it was written', () => {
+    const address = '/confirm/forever?session_id=cs_1&name=a%20b'
+    open(address)
+    expect(window.location.href).toBe(`http://localhost${address}`)
   })
 
   it('leaves other endings of the address where they are', () => {
@@ -144,6 +162,7 @@ describe('trackers', () => {
   it.each([
     'https://egghead.io/redirect#access_token=abc',
     'https://egghead.io/courses/one?show-as-user=a%40example.com',
+    'https://egghead.io/confirm?email=a%40example.com',
   ])('forget a saved %s, and nothing else', (address) => {
     open('/pricing')
     const {forgetSignInAddress} = require('@/lib/posthog-client')

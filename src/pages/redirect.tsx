@@ -2,7 +2,11 @@ import * as React from 'react'
 import {auth} from '@/context/viewer-context'
 import {LAST_RESOURCE_COOKIE_NAME} from '@/hooks/use-last-resource'
 import cookieUtil from '@/utils/cookies'
-import {signInReturn} from '@/utils/one-time-address'
+import {
+  forgetSignInReturn,
+  showAsUser,
+  signInReturn,
+} from '@/utils/one-time-address'
 
 function returnToLastResource() {
   const path = cookieUtil.get(LAST_RESOURCE_COOKIE_NAME)?.path
@@ -41,7 +45,15 @@ const Redirect = () => {
       }
       // One owner for the callback. Navigation can abort the current-user
       // request, so don't leave this page until Rails has confirmed the user.
-      signIn.current = auth.handleAuthentication()
+      const member = showAsUser()
+      if (member) {
+        forgetSignInReturn()
+        signIn.current = Promise.resolve(
+          auth.becomeUser(member, callback.get('access_token')),
+        )
+      } else {
+        signIn.current = auth.handleAuthentication()
+      }
     }
 
     let active = true

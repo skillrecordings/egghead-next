@@ -132,7 +132,9 @@ export default class Auth {
 
     return http
       .post(
-        `${AUTH_DOMAIN}/api/v1/users/become_user?email=${email}&client_id=${AUTH_CLIENT_ID}`,
+        `${AUTH_DOMAIN}/api/v1/users/become_user?email=${encodeURIComponent(
+          email,
+        )}&client_id=${AUTH_CLIENT_ID}`,
         {},
         {
           headers: {
