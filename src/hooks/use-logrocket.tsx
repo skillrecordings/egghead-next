@@ -1,27 +1,28 @@
-import LogRocket from 'logrocket'
 import * as React from 'react'
 import {Viewer} from '../types'
 import {useViewer} from '../context/viewer-context'
+import {allowsThirdPartyScripts} from '@/utils/one-time-address'
+
+// Importing it adds its script to the page, so only do that to use it.
+let LogRocket: typeof import('logrocket') | undefined
 
 export const logRocketIdentify = (id: string, options?: any) => {
   console.debug(`log rocket identify ${id}`)
-  if (id) {
+  if (id && LogRocket) {
     LogRocket.identify(id, {
       ...(!!options && options),
     })
   }
 }
 
-type LogRocket = {
-  LogRocket: any
+type LogRocketContextValue = {
   identified: Viewer | boolean
   identifyViewer: (viewer: Viewer) => void
   initialized: boolean
   setEnabled: (enabled: boolean) => void
 }
 
-export const LogRocketContext = React.createContext<LogRocket>({
-  LogRocket,
+export const LogRocketContext = React.createContext<LogRocketContextValue>({
   identified: false,
   identifyViewer: (viewer: Viewer) => {},
   initialized: false,
@@ -43,11 +44,17 @@ export const LogRocketProvider: React.FunctionComponent<
     }
   }, [isPro])
 
-  const initialize = React.useCallback(() => {
-    if (enabled) {
+  const starting = React.useRef(false)
+  const initialize = React.useCallback(async () => {
+    if (!enabled || starting.current || !allowsThirdPartyScripts()) return
+    starting.current = true
+    try {
+      LogRocket = (await import('logrocket')).default
       console.debug(`initializing log rocket`)
       LogRocket.init('9oatww/egghead-next')
       setInitialized(true)
+    } catch {
+      starting.current = false
     }
   }, [enabled])
 
@@ -82,7 +89,6 @@ export const LogRocketProvider: React.FunctionComponent<
   return (
     <LogRocketContext.Provider
       value={{
-        LogRocket,
         identified,
         identifyViewer,
         initialized,

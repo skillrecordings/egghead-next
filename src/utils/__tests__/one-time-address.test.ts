@@ -1,0 +1,154 @@
+/** @jest-environment jsdom */
+import posthog from 'posthog-js'
+import mixpanel from 'mixpanel-browser'
+
+jest.mock('posthog-js', () => ({
+  __esModule: true,
+  default: {init: jest.fn(), capture: jest.fn()},
+}))
+jest.mock('mixpanel-browser', () => ({
+  __esModule: true,
+  default: {
+    init: jest.fn(),
+    track: jest.fn(),
+    identify: jest.fn(),
+    people: {set: jest.fn()},
+  },
+}))
+
+type OneTimeAddress = typeof import('@/utils/one-time-address')
+
+function open(address: string): OneTimeAddress {
+  jest.resetModules()
+  delete window.__oneTimeAddress
+  delete window.__signInReturn
+  document.head.innerHTML = ''
+  window.history.replaceState(null, '', address)
+  const page: OneTimeAddress = require('@/utils/one-time-address')
+  // As the browser does, before anything else on the page.
+  window.eval(page.ONE_TIME_ADDRESS_SCRIPT)
+  return page
+}
+
+const referrerPolicy = () =>
+  document.head.querySelector('meta[name=referrer]')?.getAttribute('content')
+
+describe('a one-time address', () => {
+  it.each([
+    '/redirect',
+    '/redirect?show-as-user=someone%40example.com#access_token=abc',
+    '/redirect/#error=x',
+    '/courses/one?show-as-user=someone%40example.com#access_token=abc',
+    '/anything#state=1&access_token=abc',
+    '/anything?token=abc',
+    '/discord/callback?code=abc',
+    '/team-invite/abc',
+    '/gifts/claim/abc',
+    '/account-ownership-transfer/abc',
+    '/email-change-request/abc',
+    '/confirm/membership?session_id=cs_test_abc',
+    '/confirm/forever?session_id=cs_test_abc',
+  ])('allows no third-party scripts on %s', (address) => {
+    expect(open(address).allowsThirdPartyScripts()).toBe(false)
+    expect(referrerPolicy()).toBe('strict-origin')
+  })
+
+  it.each([
+    '/',
+    '/pricing?coupon=abc&stripe=cancelled',
+    '/confirm/membership',
+    '/gifts',
+    '/team-invites-explained',
+    '/lessons/one#t=30',
+    '/q?q=access_token',
+    '/lessons/one?barcode=1',
+  ])('leaves %s alone', (address) => {
+    expect(open(address).allowsThirdPartyScripts()).toBe(true)
+    expect(referrerPolicy()).toBeUndefined()
+    expect(window.location.href).toBe(`http://localhost${address}`)
+  })
+
+  it('takes the sign-in out of the address and hands it over until it is used', () => {
+    const page = open(
+      '/redirect?show-as-user=a%40example.com#access_token=abc&expires_in=9',
+    )
+    expect(window.location.href).toBe(
+      'http://localhost/redirect?show-as-user=a%40example.com',
+    )
+    expect(page.signInReturn()).toBe('#access_token=abc&expires_in=9')
+    expect(window.__signInReturn).toBeUndefined()
+    expect(page.signInReturn()).toBe('#access_token=abc&expires_in=9')
+    page.forgetSignInReturn()
+    expect(page.signInReturn()).toBe('')
+  })
+
+  it('leaves other endings of the address where they are', () => {
+    expect(open('/redirect#error=x').signInReturn()).toBe('#error=x')
+    expect(open('/lessons/one#t=30').signInReturn()).toBe('#t=30')
+  })
+
+  it("takes Discord's code out of the address", () => {
+    open('/discord/callback?code=abc')
+    expect(window.location.href).toBe('http://localhost/discord/callback')
+  })
+})
+
+describe('trackers', () => {
+  const member = {id: 42, contact_id: 'c', email: 'a@example.com'} as any
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.spyOn(console, 'debug').mockImplementation(() => {})
+    ;(window as any)._cio = {identify: jest.fn(), track: jest.fn()}
+  })
+
+  async function useThem() {
+    const {default: client} = require('@/lib/posthog-client')
+    const {track} = require('@/utils/analytics/track')
+    const {identify} = require('@/utils/analytics/identify')
+    client.init()
+    await track('something happened')
+    await identify(member)
+    // Loaded again by `open`, so not the ones imported above.
+    return {
+      posthog: require('posthog-js').default as jest.Mocked<typeof posthog>,
+      mixpanel: require('mixpanel-browser').default as jest.Mocked<
+        typeof mixpanel
+      >,
+    }
+  }
+
+  it('neither start nor report on a one-time address', async () => {
+    open('/redirect#access_token=abc')
+    const used = await useThem()
+    expect(used.posthog.init).not.toHaveBeenCalled()
+    expect(used.posthog.capture).not.toHaveBeenCalled()
+    expect(used.mixpanel.init).not.toHaveBeenCalled()
+    expect(used.mixpanel.track).not.toHaveBeenCalled()
+    expect(used.mixpanel.identify).not.toHaveBeenCalled()
+    expect((window as any)._cio.identify).not.toHaveBeenCalled()
+  })
+
+  it('start and report everywhere else', async () => {
+    open('/pricing')
+    const used = await useThem()
+    expect(used.posthog.init).toHaveBeenCalledTimes(1)
+    expect(used.posthog.capture).toHaveBeenCalledTimes(1)
+    expect(used.mixpanel.init).toHaveBeenCalledTimes(1)
+    expect(used.mixpanel.track).toHaveBeenCalledTimes(1)
+    expect(used.mixpanel.identify).toHaveBeenCalledWith('c')
+    expect((window as any)._cio.identify).toHaveBeenCalled()
+  })
+
+  it('forget a sign-in address PostHog saved earlier, and nothing else', () => {
+    open('/pricing')
+    const {forgetSignInAddress} = require('@/lib/posthog-client')
+    const saved: Record<string, any> = {
+      $initial_person_info: {u: 'https://egghead.io/redirect#access_token=abc'},
+      $client_session_props: {props: {u: 'https://egghead.io/pricing'}},
+    }
+    const unregister = jest.fn()
+    forgetSignInAddress({get_property: (key: string) => saved[key], unregister})
+    expect(unregister.mock.calls).toEqual([['$initial_person_info']])
+  })
+})

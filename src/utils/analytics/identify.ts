@@ -1,8 +1,11 @@
 import {isFunction} from 'lodash'
 import {Viewer} from '@/types'
 import mixpanel from 'mixpanel-browser'
+import {allowsThirdPartyScripts} from '@/utils/one-time-address'
 
 export const identify = async (data: Viewer, properties?: any) => {
+  if (!allowsThirdPartyScripts()) return data
+
   try {
     if (data && !data.opted_out && data.contact_id) {
       if (data.email && window._cio && isFunction(window._cio.identify)) {

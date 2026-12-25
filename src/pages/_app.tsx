@@ -27,6 +27,7 @@ import '@/utils/axios-request-id'
 
 import {PostHogProvider} from 'posthog-js/react'
 import PosthogClient from '@/lib/posthog-client'
+import {allowsThirdPartyScripts} from '@/utils/one-time-address'
 import {HeaderBannerProvider} from '@/components/app/header/banner-context'
 
 declare global {
@@ -67,7 +68,8 @@ const App: React.FC<React.PropsWithChildren<AppProps>> = ({
 
   React.useEffect(() => {
     const storage = window?.sessionStorage
-    if (!storage) return
+    // A one-time address isn't a page to come back to.
+    if (!storage || !allowsThirdPartyScripts()) return
     // Set the previous path as the value of the current path.
     const prevPath = storage.getItem('currentPath') || ''
     storage.setItem('prevPath', prevPath)
@@ -77,6 +79,8 @@ const App: React.FC<React.PropsWithChildren<AppProps>> = ({
 
   React.useEffect(() => {
     initDebugLogger()
+    // Stripe asks for its script on every page, to spot fraud.
+    if (allowsThirdPartyScripts()) import('@stripe/stripe-js').catch(() => {})
   }, [])
 
   React.useEffect(() => {

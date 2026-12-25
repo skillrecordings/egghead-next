@@ -2,6 +2,7 @@ import * as React from 'react'
 import {auth} from '@/context/viewer-context'
 import {LAST_RESOURCE_COOKIE_NAME} from '@/hooks/use-last-resource'
 import cookieUtil from '@/utils/cookies'
+import {signInReturn} from '@/utils/one-time-address'
 
 function returnToLastResource() {
   const path = cookieUtil.get(LAST_RESOURCE_COOKIE_NAME)?.path
@@ -28,7 +29,7 @@ const Redirect = () => {
   const signIn = React.useRef<Promise<unknown> | null>(null)
 
   React.useEffect(() => {
-    const callback = new URLSearchParams(window.location.hash.slice(1))
+    const callback = new URLSearchParams(signInReturn().slice(1))
     if (!signIn.current) {
       if (callback.has('error')) {
         setFailed(true)

@@ -4,9 +4,12 @@ import Auth from '../auth'
 import mixpanel from 'mixpanel-browser'
 import {identify} from './identify'
 import PosthogClient from '@/lib/posthog-client'
+import {allowsThirdPartyScripts} from '@/utils/one-time-address'
 const DEBUG_ANALYTICS = true
 
-mixpanel.init(process.env.NEXT_PUBLIC_MIXPANEL_TOKEN || '')
+if (allowsThirdPartyScripts()) {
+  mixpanel.init(process.env.NEXT_PUBLIC_MIXPANEL_TOKEN || '')
+}
 
 export const track = (
   event: string,
@@ -57,8 +60,10 @@ export const track = (
         window.gtag('event', event, params)
       }
 
-      mixpanel.track(event, params)
-      PosthogClient.capture(event, params)
+      if (allowsThirdPartyScripts()) {
+        mixpanel.track(event, params)
+        PosthogClient.capture(event, params)
+      }
 
       if (
         viewer &&

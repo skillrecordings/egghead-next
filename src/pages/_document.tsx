@@ -6,6 +6,7 @@ import Document, {
   NextScript,
   DocumentContext,
 } from 'next/document'
+import {ONE_TIME_ADDRESS_SCRIPT} from '@/utils/one-time-address'
 
 export default class MyDocument extends Document {
   static async getInitialProps(ctx: DocumentContext) {
@@ -17,17 +18,22 @@ export default class MyDocument extends Document {
     return (
       <Html lang="en">
         <Head>
+          <script dangerouslySetInnerHTML={{__html: ONE_TIME_ADDRESS_SCRIPT}} />
           <link rel="shortcut icon" href="/favicon.ico" />
           <link rel="me" href="https://hachyderm.io/@joelhooks" />
           <script
-            async
-            src="https://www.googletagmanager.com/gtag/js?id=UA-36512724-7"
-          />
-          <script
             dangerouslySetInnerHTML={{
               __html: `
+                    if (!window.__oneTimeAddress) {
+                      (function() {
+                        var g = document.createElement('script');
+                        g.async = true;
+                        g.src = 'https://www.googletagmanager.com/gtag/js?id=UA-36512724-7';
+                        document.head.appendChild(g);
+                      })();
+
                       window.dataLayer = window.dataLayer || [];
-                      function gtag(){dataLayer.push(arguments)}
+                      window.gtag = function(){dataLayer.push(arguments)};
                       gtag('js', new Date());
                       
                       gtag('@/config', 'UA-36512724-7', {
@@ -47,6 +53,7 @@ export default class MyDocument extends Document {
                         t.src = 'https://assets.customer.io/assets/track.js';
                         s.parentNode.insertBefore(t, s);
                       })();
+                    }
                         `,
             }}
           ></script>
