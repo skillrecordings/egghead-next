@@ -1,5 +1,6 @@
 // Browser test: pages opened from a one-time address load no third-party
 // scripts, and nothing on them or on the next page tells another site the address.
+// Pages opened from an email link do load them, and don't tell who it was sent to.
 //
 // Start the site, with any made-up value for each of these:
 //   NEXT_PUBLIC_POSTHOG_KEY NEXT_PUBLIC_CUSTOMER_IO_SITE_ID NEXT_PUBLIC_STRIPE_PUBLIC_KEY
@@ -243,6 +244,24 @@ async function main() {
             'the next page loaded nothing, so this proves nothing',
         ],
       )
+    }
+
+    // One page of each router.
+    for (const path of ['/privacy', '/blocked']) {
+      const {requests, kept, landed} = await visit(
+        browser,
+        `${path}?a=1&cio_id=${secret}&b=2#c`,
+        {then: null},
+      )
+      const leaked = requests.filter((request) => request.leaked)
+      check(`an email link to ${path}`, [
+        leaked.length && `the id went to ${names(leaked)}`,
+        kept.join() !== 'cio_id' && `kept in ${kept.join(', ') || 'nothing'}`,
+        !landed.endsWith(`${path}?a=1&b=2#c`) && `the address is ${landed}`,
+        path === '/privacy' &&
+          !requests.some(({host}) => /google/.test(host)) &&
+          'no trackers, so this proves nothing',
+      ])
     }
 
     for (const address of [
