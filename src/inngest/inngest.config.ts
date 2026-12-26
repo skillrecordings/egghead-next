@@ -5,6 +5,7 @@ import {sendFeedbackEmail} from '@/inngest/functions/send-feedback-email'
 import {stripeWebhookCheckoutSessionCompleted} from './functions/stripe-webhook-handlers'
 import {lifetimePurchase} from '@/inngest/functions/lifetime-purchase'
 import {identifyCustomerIo} from '@/inngest/functions/identify-customer-io'
+import {customerIoInterest} from '@/inngest/functions/customer-io-interest'
 import {sendSpecificProductEmail} from '@/inngest/functions/send-specific-product-email'
 import {sendWorkshopPurchaseSlackNotification} from '@/inngest/functions/send-workshop-purchase-slack-notification'
 import {sendWorkshopQuoteEmail} from '@/inngest/functions/send-workshop-quote-email'
@@ -32,6 +33,7 @@ export const inngestConfig = {
     ...stripeWebhookFunctions,
     lifetimePurchase,
     identifyCustomerIo,
+    customerIoInterest,
     sendSpecificProductEmail,
     sendWorkshopPurchaseSlackNotification,
     sendWorkshopQuoteEmail,
