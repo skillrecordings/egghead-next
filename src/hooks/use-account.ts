@@ -12,7 +12,7 @@ export const useAccount = () => {
 
   const isLifetimeMember = viewer?.roles?.includes('lifetime_subscriber')
 
-  const isActiveAccountMember = userAccounts?.some(
+  const activeMemberAccount = userAccounts?.find(
     (account: {members: {id: number}[]; subscriptions: {status: string}[]}) => {
       const accountMemberFound = account.members?.find(
         (member: {id: number}) => {
@@ -25,6 +25,7 @@ export const useAccount = () => {
       return accountMemberFound && accountIsActive
     },
   )
+  const isActiveAccountMember = Boolean(activeMemberAccount)
   const isAccountOwner = userAccounts?.some(
     (account: {owner: {id: number}}) => {
       return account.owner?.id === viewer.id
@@ -53,7 +54,12 @@ export const useAccount = () => {
   const isGiftExpired = isPast(new Date(giftExpiration))
   const isGiftMembership = subscription?.type === 'gift' && !isGiftExpired
 
-  const isTeamMember = isActiveAccountMember && !isAccountOwner
+  // An ended plan of their own doesn't take them off somebody else's team.
+  const isTeamMember = isActiveAccountMember && !account
+  const accountOwner = (
+    activeMemberAccount ??
+    userAccounts?.find((candidate: any) => candidate?.owner)
+  )?.owner
   const hasStripeAccount = Boolean(account?.stripe_customer_id)
 
   let isDisabled = [
@@ -75,7 +81,7 @@ export const useAccount = () => {
     hasStripeAccount,
     isLifetimeMember,
     accountLoading: accountLoadingStatus === 'loading',
-    accountOwner: userAccounts?.find((account: any) => account?.owner)?.owner,
+    accountOwner,
   })
   console.debug()
 
@@ -93,6 +99,6 @@ export const useAccount = () => {
     isLifetimeMember,
     instructorId: viewer?.instructor_id,
     accountLoading: accountLoadingStatus === 'loading',
-    accountOwner: userAccounts?.find((account: any) => account?.owner)?.owner,
+    accountOwner,
   }
 }
