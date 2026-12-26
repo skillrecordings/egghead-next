@@ -452,6 +452,10 @@ export default class Auth {
       const millisecondsInADay = 60 * 60 * 24 * 1000
       const expiresInDays = Math.floor((expiresAt - now) / millisecondsInADay)
 
+      // If the first look at the account fails, nobody is better than the last person.
+      if (cookie.get(ACCESS_TOKEN_KEY) !== accessToken) {
+        localStorage.removeItem(USER_KEY)
+      }
       keepCopy(ACCESS_TOKEN_KEY, accessToken)
       keepCopy(EXPIRES_AT_KEY, JSON.stringify(expiresAt))
       cookie.set(ACCESS_TOKEN_KEY, accessToken, {
