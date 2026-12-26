@@ -1,5 +1,6 @@
 import {NextApiRequest, NextApiResponse} from 'next'
 import {withPagesApiLogging} from '@/lib/logging'
+import {logEvent} from '@/utils/structured-log'
 import {Client, GuildMember, User, Guild} from 'discord.js'
 import {Viewer} from '@/types'
 import got from 'got'
@@ -136,10 +137,46 @@ async function updateDiscordRolesForEggheadUser({
   }
 }
 
-async function getDiscordBotClient() {
-  const client = new Client()
-  await client.login(DISCORD_BOT_TOKEN)
-  return client
+// discord.js itself gives servers that don't answer 15 seconds.
+const BOT_LIMIT_MS = 20_000
+
+/**
+ * Logging in is done before Discord has sent our server's roles and channels.
+ * `ready` comes after those.
+ */
+async function logBotIn(client: Client) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.all([
+        new Promise<void>((resolve) => client.once('ready', () => resolve())),
+        client.login(DISCORD_BOT_TOKEN),
+      ]),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Our Discord bot was not ready in time')),
+          BOT_LIMIT_MS,
+        )
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** They are connected, whether this works or not. */
+async function greet(client: Client, discordMember: GuildMember) {
+  try {
+    const phrase = phraseFromUsername(`<@${discordMember.id}>`)
+    const channel = client.channels.cache.get('754437688769249371') as any
+    if (!channel?.send) throw new Error('No channel to greet in')
+    await channel.send(`_${phrase}_`)
+  } catch (error: any) {
+    logEvent('warn', 'discord.greeting_failed', {
+      status: error?.httpStatus,
+      error: error?.message,
+    })
+  }
 }
 
 async function fetchOrInviteDiscordMember(
@@ -175,6 +212,8 @@ async function fetchOrInviteDiscordMember(
 
 const discord = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === 'POST') {
+    let client: Client | undefined
+    let step = 'egghead sign-in'
     try {
       const {eggheadToken} = getTokenFromCookieHeaders(
         req.headers.cookie as string,
@@ -188,35 +227,47 @@ const discord = async (req: NextApiRequest, res: NextApiResponse) => {
           : undefined
 
       if (eggheadUser?.id) {
+        step = 'discord code'
         const {discordUser, discordToken} = await loadDiscordUser(code)
-        const client = await getDiscordBotClient()
+
+        step = 'bot'
+        client = new Client()
+        await logBotIn(client)
+
+        step = 'member'
         const discordMember: GuildMember = await fetchOrInviteDiscordMember(
           client,
           discordUser,
           discordToken,
         )
 
+        step = 'role'
         await updateDiscordRolesForEggheadUser({
           discordMember,
           eggheadUser,
           eggheadToken,
         })
 
-        const phrase = phraseFromUsername(`<@${discordMember.id}>`)
-        const channel = client.channels.cache.get('754437688769249371') as any
-
-        if (channel.send) channel.send(`_${phrase}_`)
-
         res.status(200).json({
           discordUser,
           discordMember,
           eggheadUser,
         })
+        await greet(client, discordMember)
       } else {
         res.status(405).end(`requires discord user and egghead auth token`)
       }
-    } catch (error) {
+    } catch (error: any) {
+      logEvent('error', 'discord.connect_failed', {
+        step,
+        status: error?.statusCode ?? error?.httpStatus,
+        // An answer we got can have somebody's data in it.
+        error: error?.body ? undefined : error?.message,
+      })
       res.status(500).json(error)
+    } finally {
+      // Otherwise the bot stays connected after we're done.
+      client?.destroy()
     }
   } else {
     res.statusCode = 404
