@@ -21,6 +21,7 @@ import type {
 import type {NextRequest} from 'next/server'
 import * as serverCookie from 'cookie'
 import {ACCESS_TOKEN_KEY, EGGHEAD_USER_COOKIE_KEY} from '@/config'
+import {addressForLog, errorForLog} from '@/utils/one-time-address'
 
 // ---------------------------------------------------------------------------
 // Log shape
@@ -67,7 +68,7 @@ function describeSSRResult(
   if ('redirect' in result) {
     return {
       result_type: 'redirect',
-      redirect_destination: result.redirect.destination,
+      redirect_destination: addressForLog(result.redirect.destination),
     }
   }
 
@@ -177,7 +178,7 @@ export function withPagesApiLogging(handler: PagesApiHandler): PagesApiHandler {
         const log: ServerLog = {
           event: 'api.call',
           method: req.method,
-          path: req.url ?? '/',
+          path: addressForLog(req.url ?? '/'),
           duration_ms: Math.round(performance.now() - start),
           status: res.statusCode,
           ok: res.statusCode < 400,
@@ -197,13 +198,13 @@ export function withPagesApiLogging(handler: PagesApiHandler): PagesApiHandler {
         const log: ServerLog = {
           event: 'api.call',
           method: req.method,
-          path: req.url ?? '/',
+          path: addressForLog(req.url ?? '/'),
           duration_ms: Math.round(performance.now() - start),
           status: 500,
           ok: false,
           user_id: userCtx.user_id,
           has_token: userCtx.has_token,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorForLog(err),
         }
         console.error(JSON.stringify(log))
       } catch {
@@ -256,7 +257,7 @@ export function withAppApiLogging(handler: AppRouteHandler): AppRouteHandler {
         const log: ServerLog = {
           event: 'api.call',
           method: req.method,
-          path: new URL(req.url).pathname,
+          path: addressForLog(new URL(req.url).pathname),
           duration_ms: Math.round(performance.now() - start),
           status: response.status,
           ok: response.ok,
@@ -278,13 +279,13 @@ export function withAppApiLogging(handler: AppRouteHandler): AppRouteHandler {
         const log: ServerLog = {
           event: 'api.call',
           method: req.method,
-          path: new URL(req.url).pathname,
+          path: addressForLog(new URL(req.url).pathname),
           duration_ms: Math.round(performance.now() - start),
           status: 500,
           ok: false,
           user_id: userCtx.user_id,
           has_token: userCtx.has_token,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorForLog(err),
         }
         console.error(JSON.stringify(log))
       } catch {
@@ -323,6 +324,7 @@ export function withStaticPropsLogging<
     const paramStr = Object.entries(params)
       .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`)
       .join('&')
+    const loggedParams = addressForLog(paramStr)
 
     try {
       const result = await gsp(context)
@@ -331,7 +333,7 @@ export function withStaticPropsLogging<
       try {
         const log = {
           event: 'static_props.render',
-          params: paramStr,
+          params: loggedParams,
           duration_ms: durationMs,
           ok: true,
           is_not_found: 'notFound' in result && !!(result as any).notFound,
@@ -349,13 +351,13 @@ export function withStaticPropsLogging<
       try {
         const log = {
           event: 'static_props.render',
-          params: paramStr,
+          params: loggedParams,
           duration_ms: durationMs,
           ok: false,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorForLog(err),
           stack:
             err instanceof Error
-              ? err.stack?.split('\n').slice(0, 5).join(' | ')
+              ? errorForLog(err.stack?.split('\n').slice(0, 5).join(' | '))
               : undefined,
         }
         console.error(JSON.stringify(log))
@@ -416,7 +418,7 @@ export function withSSRLogging(gssp: GetServerSideProps): GetServerSideProps {
 
         const log: ServerLog = {
           event: 'ssr.render',
-          path: context.resolvedUrl,
+          path: addressForLog(context.resolvedUrl),
           duration_ms: durationMs,
           ok: true,
           user_id: userCtx.user_id,
@@ -440,12 +442,12 @@ export function withSSRLogging(gssp: GetServerSideProps): GetServerSideProps {
       try {
         const log: ServerLog = {
           event: 'ssr.render',
-          path: context.resolvedUrl,
+          path: addressForLog(context.resolvedUrl),
           duration_ms: durationMs,
           ok: false,
           user_id: userCtx.user_id,
           has_token: userCtx.has_token,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorForLog(err),
         }
         console.error(JSON.stringify(log))
       } catch {
