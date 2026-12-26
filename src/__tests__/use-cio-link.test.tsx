@@ -62,7 +62,7 @@ test.each(['', '?from=genai'])('has none without one: %p', async (search) => {
 })
 
 // The page must not take somebody else then.
-test.each(['', '..', 'a/b', 'a+b', 'cio_0a1b0c2d'])(
+test.each(['', '..', 'a/b', 'a+b', 'cio_0a1b0c2d', 'undefined', 'null'])(
   'knows that the link had one we cannot use: %p',
   async (id) => {
     const page = await openLink(`?from=genai&cio_id=${id}`)
@@ -103,8 +103,10 @@ describe('a reload', () => {
   )
 
   test('does not know it at another address', async () => {
-    for (const search of ['?from=genai', '', page.replace('genai', 'all')])
+    for (const search of ['?from=genai', ''])
       expect(await open(search)).toBe('someone-id undefined')
+    // But that one had an id too.
+    expect(await open(page.replace('genai', 'all'))).toBe('someone-id null')
     expect(await open(page, '/confirmed')).toBe('someone-id undefined')
   })
 
@@ -114,7 +116,7 @@ describe('a reload', () => {
       .mockImplementation(() => {
         throw new Error('denied')
       })
-    expect(await open(page)).toBe('someone-id undefined')
+    expect(await open(page)).toBe('someone-id null')
     get.mockRestore()
   })
 })
