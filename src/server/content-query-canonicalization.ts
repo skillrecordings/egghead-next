@@ -1,6 +1,7 @@
 import {NextRequest, NextResponse} from 'next/server'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 import {getCioIdentifierCookieOptions} from '@/server/customer-io-cookies'
+import {isValidCioId} from '@/utils/cio/cio-id'
 
 const LONG_LIVED_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365 * 20
 
@@ -88,9 +89,10 @@ export function getCanonicalContentQueryRedirect(
     )
   }
 
-  const cioId =
-    searchParams.get('_cio_id') ?? searchParams.get(CIO_IDENTIFIER_KEY)
-  if (cioId) {
+  // Not `_cio_id`: that's an id of Customer.io's own, which isn't one of ours.
+  const cioId = searchParams.get(CIO_IDENTIFIER_KEY)
+  const isOurs = isValidCioId(cioId)
+  if (isOurs) {
     response.cookies.set(
       CIO_IDENTIFIER_KEY,
       cioId,
@@ -111,7 +113,7 @@ export function getCanonicalContentQueryRedirect(
       stripped_keys: strippedKeys,
       captured_af: Boolean(affiliateToken),
       captured_rc: Boolean(referralToken),
-      captured_cio_id: Boolean(cioId),
+      captured_cio_id: isOurs,
     }),
   )
 

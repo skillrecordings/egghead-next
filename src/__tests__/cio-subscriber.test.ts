@@ -125,7 +125,9 @@ describe('/api/cio-subscriber', () => {
     )
     expect(mockCioGet).toHaveBeenCalledTimes(1)
     expect(mockCioGet.mock.calls[0][0]).toBe(`/customers/${me.id}/attributes`)
-    expect(res.headers['Set-Cookie']).toContain(`cio_id=${me.id}`)
+    expect(res.headers['Set-Cookie']).toEqual([
+      expect.stringContaining(`cio_id=${me.id}`),
+    ])
   })
 
   test('with both a token and a cookie, the token wins', async () => {
@@ -206,6 +208,49 @@ describe('/api/cio-subscriber', () => {
     const res = await call('_cioid=last-person; cio_id=from-the-link')
 
     expect(res.body).toEqual({id: 'from-the-link'})
+  })
+
+  describe("an id of Customer.io's own in our cookie", () => {
+    const theirs = '0a1b0c2d3e4f5061'
+    const gone = 'cio_id=; Max-Age=0; Path=/'
+    const goneWithDomain = 'cio_id=; Max-Age=0; Domain=.egghead.io; Path=/'
+    const domain = process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN = '.egghead.io'
+    })
+    afterAll(() => {
+      if (domain) process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN = domain
+      else delete process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN
+    })
+
+    test('is removed, and says nothing about who this is', async () => {
+      const res = await call(`a=1; cio_id=${theirs}`)
+      expect(res.json).not.toHaveBeenCalled()
+      expect(res.headers['Set-Cookie']).toEqual([goneWithDomain, gone])
+    })
+
+    test.each([
+      `cio_id=co_89fb0505ddca0; cio_id=${theirs}`,
+      `cio_id=${theirs}; cio_id=co_89fb0505ddca0`,
+    ])('leaves ours next to it alone: %s', async (cookies) => {
+      const res = await call(cookies)
+      expect(res.headers['Set-Cookie']).toEqual([goneWithDomain])
+    })
+
+    test('makes way for the one signed in', async () => {
+      const res = await call(`${ACCESS_TOKEN_KEY}=good; cio_id=${theirs}`)
+      expect(res.headers['Set-Cookie']).toEqual([
+        goneWithDomain,
+        gone,
+        expect.stringContaining(`cio_id=${me.id}`),
+      ])
+    })
+
+    test('ours stays', async () => {
+      const res = await call('cio_id=co_89fb0505ddca01cede0a')
+      expect(res.body).toEqual({id: 'co_89fb0505ddca01cede0a'})
+      expect(res.headers['Set-Cookie']).toBeUndefined()
+    })
   })
 
   test.each([
