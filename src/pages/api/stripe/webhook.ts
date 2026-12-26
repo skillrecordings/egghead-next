@@ -163,7 +163,7 @@ async function getCIO(email: string) {
     if (data.results && data.results.length > 0) {
       return data.results[0]
     } else {
-      console.warn(`No customer found in CustomerIO for email: ${email}`)
+      console.warn('No customer found in CustomerIO')
       return {id: 'unknown-user'}
     }
   } catch (error: any) {

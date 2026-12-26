@@ -88,9 +88,7 @@ const Email: React.FunctionComponent<
                   initialValues={{email: typedEmail.current}}
                   validationSchema={loginSchema}
                   onSubmit={(values) => {
-                    track('checkout: submitted email', {
-                      email: values.email,
-                    })
+                    track('checkout: submitted email')
                     return validateEmail(values.email)
                   }}
                 >

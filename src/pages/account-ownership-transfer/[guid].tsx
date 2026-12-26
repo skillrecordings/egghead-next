@@ -152,7 +152,7 @@ const AccountOwnershipTransfer: React.FunctionComponent<
                       `${
                         transferSucceeded ? 'accepted' : 'failed to accept'
                       } account ownership transfer`,
-                      {inviteGuid: guid, inviteeId: viewer?.id},
+                      {inviteeId: viewer?.id},
                     )
                   }}
                 >

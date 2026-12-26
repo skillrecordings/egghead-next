@@ -62,8 +62,6 @@ export const redirectToStandardCheckout = async (options: {
   } = options
   const referralCookieToken = cookie.get('rc')
 
-  console.log({priceId, email})
-
   const defaultSuccessPath = '/confirm/membership'
   const basePath = successPath || defaultSuccessPath
   const successUrl = `${process.env.NEXT_PUBLIC_DEPLOYMENT_URL}${basePath}?session_id={CHECKOUT_SESSION_ID}`

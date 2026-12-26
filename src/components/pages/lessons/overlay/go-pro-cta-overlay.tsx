@@ -178,7 +178,6 @@ const GoProCtaOverlay: FunctionComponent<
         // we don't have a valid email for the checkout
         await track('checkout: unable to proceed, no valid email', {
           lesson: lesson.slug,
-          email: formik.values.email,
           location: 'lesson overlay',
         })
       }

@@ -127,7 +127,7 @@ const LoginForm: FunctionComponent<React.PropsWithChildren<LoginFormProps>> = ({
                 validationSchema={loginSchema}
                 onSubmit={(values: {email: string}) => {
                   setIsSubmitted(true)
-                  if (isFunction(track)) track(values.email)
+                  if (isFunction(track)) track()
 
                   if (rememberEmail) {
                     setRememberedEmail(values.email)

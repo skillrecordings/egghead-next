@@ -35,6 +35,9 @@ afterAll(() => {
 const EMAIL = 'visitor@example.com'
 
 test('the newsletter route answers without knowing if they opted out', async () => {
+  const lines = (['log', 'warn', 'error'] as const).map((level) =>
+    jest.spyOn(console, level).mockImplementation(() => {}),
+  )
   const res: any = {}
   res.status = jest.fn(() => res)
   res.json = jest.fn(() => res)
@@ -52,6 +55,10 @@ test('the newsletter route answers without knowing if they opted out', async () 
   ])
   expect(mockSend).toHaveBeenCalledTimes(1)
   expect(mockAskRails).not.toHaveBeenCalled()
+  const logged = lines.flatMap((line) => line.mock.calls)
+  expect(logged.length).toBeGreaterThan(0)
+  expect(JSON.stringify(logged)).not.toContain(EMAIL)
+  jest.restoreAllMocks()
 })
 
 test('the signup form does too', async () => {

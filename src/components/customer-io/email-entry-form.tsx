@@ -32,7 +32,6 @@ const EmailEntryForm: React.FC<React.PropsWithChildren<any>> = ({
 
     track('submitted email cta', {
       location: siteLocation,
-      email,
     })
   }
 

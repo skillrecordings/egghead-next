@@ -98,8 +98,6 @@ describe('AI Dev Essentials Analytics', () => {
 
   describe('trackNewsletterSignup', () => {
     const signupData = {
-      email: 'test@example.com',
-      name: 'Test User',
       source: 'hero' as const,
     }
 
@@ -109,8 +107,6 @@ describe('AI Dev Essentials Analytics', () => {
       expect(mockTrack).toHaveBeenCalledWith(
         'ai_dev_essentials_newsletter_signup_attempt',
         {
-          email: 'test@example.com',
-          name: 'Test User',
           source: 'hero',
           page: 'ai-dev-essentials-newsletter',
           timestamp: expect.any(String),
@@ -124,8 +120,6 @@ describe('AI Dev Essentials Analytics', () => {
       expect(mockTrack).toHaveBeenCalledWith(
         'ai_dev_essentials_newsletter_signup_success',
         {
-          email: 'test@example.com',
-          name: 'Test User',
           source: 'hero',
           page: 'ai-dev-essentials-newsletter',
           timestamp: expect.any(String),
@@ -144,29 +138,8 @@ describe('AI Dev Essentials Analytics', () => {
       expect(mockTrack).toHaveBeenCalledWith(
         'ai_dev_essentials_newsletter_signup_error',
         {
-          email: 'test@example.com',
           error: 'Email already exists',
           source: 'hero',
-          page: 'ai-dev-essentials-newsletter',
-          timestamp: expect.any(String),
-        },
-      )
-    })
-
-    it('should handle signup without name', () => {
-      const dataWithoutName = {
-        email: 'test@example.com',
-        source: 'footer' as const,
-      }
-
-      trackNewsletterSignup('success', dataWithoutName)
-
-      expect(mockTrack).toHaveBeenCalledWith(
-        'ai_dev_essentials_newsletter_signup_success',
-        {
-          email: 'test@example.com',
-          name: undefined,
-          source: 'footer',
           page: 'ai-dev-essentials-newsletter',
           timestamp: expect.any(String),
         },
