@@ -5,6 +5,7 @@ import {stripeCustomerIdSchema, stripeRequest} from '../stripe-input'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import isEmpty from 'lodash/isEmpty'
+import {isRunningPlan} from '@/utils/running-plan'
 import {
   assertOwnsStripeCustomer,
   viewerStripeCustomers,
@@ -45,7 +46,9 @@ export const subscriptionDetailsRouter = router({
         customer: stripeCustomerId,
       })
 
-      const subscription = subscriptions.data[0]
+      // Newest first. An unfinished checkout never hides the plan they have.
+      const subscription =
+        subscriptions.data.find(isRunningPlan) ?? subscriptions.data[0]
 
       if (subscription) {
         const originalPrice = subscription.items.data[0]?.price

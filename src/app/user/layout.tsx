@@ -1,6 +1,7 @@
 import UserLayout from '@/components/pages/user/components/user-layout'
 import {redirect} from 'next/navigation'
 import {getAccountViewer} from './account-viewer'
+import {isRunningPlan} from '@/utils/running-plan'
 import {Providers} from '../providers'
 import ServerHeaderShell from '@/components/app/header/server-header-shell'
 import Main from '@/components/app/app-main'
@@ -20,8 +21,7 @@ export default async function UserPageLayout({
   const isTeamAccountOwner = user?.memberships?.some(
     (membership: {owner: {email: string}; status: string}) => {
       return (
-        membership?.owner?.email === user.email &&
-        membership?.status === 'active'
+        membership?.owner?.email === user.email && isRunningPlan(membership)
       )
     },
   )

@@ -1,0 +1,301 @@
+/** @jest-environment jsdom */
+import React from 'react'
+import {render, screen} from '@testing-library/react'
+import Membership from '@/app/user/membership/page'
+import BillingSection from '@/components/team/billing-section'
+
+const mockUser = {id: 42, is_pro: true, roles: [] as string[]}
+let mockAccounts: unknown[] = []
+let mockBilling: unknown
+
+jest.mock('@/context/viewer-context', () => ({
+  useViewer: () => ({viewer: mockUser}),
+}))
+jest.mock('@/utils/analytics', () => ({track: jest.fn()}))
+jest.mock('@/components/pricing/pricing-widget', () => () => <p>Pricing</p>)
+jest.mock('@/app/_trpc/client', () => ({
+  trpc: {
+    user: {
+      accountsForCurrent: {
+        useQuery: () => ({status: 'success', data: mockAccounts}),
+      },
+    },
+    subscriptionDetails: {
+      forStripeCustomerId: {
+        useQuery: () => ({status: 'success', data: mockBilling}),
+      },
+    },
+  },
+}))
+
+const portalUrl = 'https://billing.stripe.com/test-fixture'
+const failed = /Your last payment didn’t go through/
+const ending = 'Your membership is set to end'
+const button = 'Update Your Subscription or Payment Method'
+
+function account(status: string, more: Record<string, unknown> = {}) {
+  return {
+    owner: {id: 42, email: 'owner@example.invalid'},
+    members: [{id: 42}],
+    capacity: 1,
+    stripe_customer_id: 'cus_fixture',
+    slug: 'fixture',
+    subscriptions: [
+      {status, type: 'paid', current_period_end: '2027-01-01T12:00:00Z'},
+    ],
+    ...more,
+  }
+}
+
+function billing(status: string, more: Record<string, unknown> = {}) {
+  return {
+    portalUrl,
+    product: {name: 'Annual membership'},
+    price: {
+      billing_scheme: 'per_unit',
+      unit_amount: 25000,
+      currency: 'usd',
+      recurring: {interval: 'year', interval_count: 1},
+    },
+    upcomingInvoice: {next_payment_attempt: 1798804800, amount_due: 25000},
+    subscription: {
+      status,
+      canceled_at: null,
+      cancel_at_period_end: false,
+      current_period_start: 1767268800,
+      current_period_end: 1798804800,
+      items: {data: [{quantity: 3}]},
+      plan: {amount: 25000},
+      ...more,
+    },
+  }
+}
+
+beforeEach(() => {
+  jest.spyOn(console, 'debug').mockImplementation(() => {})
+  mockAccounts = []
+  mockBilling = undefined
+})
+afterEach(() => jest.restoreAllMocks())
+
+const billingLink = () => screen.getByRole('link', {name: button})
+const keepIt = /Update your payment method to keep your membership/
+const freePage = /This account has free access here/
+
+it('shows a member whose payment failed what happened and where to pay', () => {
+  mockAccounts = [account('past_due')]
+  mockBilling = billing('past_due')
+  render(<Membership />)
+  expect(screen.getByText(failed)).toBeInTheDocument()
+  expect(screen.getByText(keepIt)).toBeInTheDocument()
+  expect(screen.queryByText(ending)).not.toBeInTheDocument()
+  expect(billingLink()).toHaveAttribute('href', portalUrl)
+  expect(screen.queryByText(freePage)).not.toBeInTheDocument()
+  expect(screen.queryByText('Pricing')).not.toBeInTheDocument()
+  expect(screen.queryByText(/automatically renew/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', {name: /team members/})).toBeNull()
+})
+
+it('shows a team owner whose payment failed the same, with the way to the team', () => {
+  mockAccounts = [account('past_due', {capacity: 3})]
+  mockBilling = billing('past_due')
+  render(<Membership />)
+  expect(screen.getByText(failed)).toBeInTheDocument()
+  expect(screen.getByText(keepIt)).toBeInTheDocument()
+  expect(screen.queryByText(ending)).not.toBeInTheDocument()
+  expect(billingLink()).toHaveAttribute('href', portalUrl)
+  expect(screen.queryByText(/automatically renew/)).not.toBeInTheDocument()
+  expect(screen.getByRole('link', {name: /team members/})).toHaveAttribute(
+    'href',
+    '/team',
+  )
+})
+
+it.each(['active', 'trialing', 'past_due'])(
+  'keeps a member of a team whose plan is %s on the team page, without billing',
+  (status) => {
+    mockAccounts = [
+      account(status, {
+        capacity: 3,
+        owner: {id: 7, email: 'owner@example.invalid'},
+        members: [{id: 7}, {id: 42}],
+      }),
+    ]
+    render(<Membership />)
+    expect(
+      screen.getByText('You are a member of a team account.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(failed)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', {name: button})).toBeNull()
+  },
+)
+
+it('does not call somebody a member of a team whose plan ended', () => {
+  mockAccounts = [
+    account('canceled', {
+      capacity: 3,
+      owner: {id: 7, email: 'owner@example.invalid'},
+      members: [{id: 7}, {id: 42}],
+    }),
+  ]
+  render(<Membership />)
+  expect(screen.getByText(freePage)).toBeInTheDocument()
+})
+
+it.each(['active', 'trialing'])(
+  'says nothing about a payment for a plan that is %s',
+  (status) => {
+    mockAccounts = [account(status)]
+    mockBilling = billing(status)
+    render(<Membership />)
+    expect(screen.queryByText(failed)).not.toBeInTheDocument()
+    expect(screen.getByText(/automatically renew/)).toBeInTheDocument()
+    expect(billingLink()).toHaveAttribute('href', portalUrl)
+  },
+)
+
+// Rails can be a moment behind Stripe. Stripe says whether a payment failed.
+it('goes by Stripe when the payment has since gone through', () => {
+  mockAccounts = [account('past_due')]
+  mockBilling = billing('active')
+  render(<Membership />)
+  expect(screen.queryByText(failed)).not.toBeInTheDocument()
+  expect(screen.getByText(/automatically renew/)).toBeInTheDocument()
+})
+
+// Its period is the one they haven't paid for, so no date tells how long they have.
+it.each([
+  [1, {cancel_at_period_end: true}],
+  [3, {cancel_at_period_end: true}],
+  [1, {cancel_at: 1798804800}],
+])(
+  'promises no access to somebody past due who cancelled (%i seats, %j)',
+  (capacity, more) => {
+    mockAccounts = [account('past_due', {capacity})]
+    mockBilling = billing('past_due', more)
+    render(<Membership />)
+    expect(screen.getByText(ending)).toBeInTheDocument()
+    expect(screen.getByText(/may still try your card/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', {name: 'support@egghead.io'}),
+    ).toHaveAttribute('href', 'mailto:support@egghead.io')
+    expect(billingLink()).toHaveAttribute('href', portalUrl)
+    expect(document.body).not.toHaveTextContent(/2027|full access|keep your/)
+  },
+)
+
+it.each([
+  [1, 'cancelled'],
+  [3, 'cancel'],
+])(
+  'still gives the last day of a paid plan that ends (%i seats)',
+  (capacity, says) => {
+    mockAccounts = [account('active', {capacity})]
+    mockBilling = billing('active', {cancel_at_period_end: true})
+    render(<Membership />)
+    expect(screen.getByText(says)).toBeInTheDocument()
+    expect(screen.getByText('January 1st, 2027')).toBeInTheDocument()
+    expect(screen.queryByText(ending)).not.toBeInTheDocument()
+  },
+)
+
+// Rails can still have a plan that Stripe already ended.
+it('says nothing about a renewal for a team Stripe has no plan for', () => {
+  mockAccounts = [account('past_due', {capacity: 3})]
+  mockBilling = {portalUrl}
+  render(<Membership />)
+  expect(document.body).not.toHaveTextContent(/undefined|automatically renew/)
+  expect(screen.getByText(/still have access/)).toBeInTheDocument()
+})
+
+it.each([1, 3])('takes the renewal date from Stripe (%i seats)', (capacity) => {
+  const [plan] = account('trialing').subscriptions
+  mockAccounts = [
+    account('trialing', {
+      capacity,
+      subscriptions: [{...plan, current_period_end: null}],
+    }),
+  ]
+  mockBilling = billing('trialing')
+  render(<Membership />)
+  expect(document.body).toHaveTextContent(
+    /renew for \$250 on January 1st, 2027/,
+  )
+})
+
+it.each(['canceled', 'unpaid', 'incomplete', 'incomplete_expired'])(
+  'leaves the page of somebody whose plan is %s as it was',
+  (status) => {
+    mockAccounts = [account(status)]
+    render(<Membership />)
+    expect(screen.getByText(freePage)).toBeInTheDocument()
+    expect(screen.queryByRole('link', {name: button})).toBeNull()
+  },
+)
+
+it('goes by the running plan when an ended one comes first', () => {
+  const gift = {
+    status: 'canceled',
+    type: 'gift',
+    current_period_end: '2030-01-01T12:00:00Z',
+  }
+  const paid = account('past_due')
+  mockAccounts = [{...paid, subscriptions: [gift, ...paid.subscriptions]}]
+  mockBilling = billing('past_due')
+  render(<Membership />)
+  expect(screen.queryByText(/pre-paid/)).not.toBeInTheDocument()
+  expect(screen.getByText(failed)).toBeInTheDocument()
+})
+
+it('still shows a running gift as a gift', () => {
+  mockAccounts = [
+    account('active', {
+      subscriptions: [
+        {
+          status: 'active',
+          type: 'gift',
+          current_period_end: '2999-01-01T12:00:00Z',
+        },
+      ],
+    }),
+  ]
+  render(<Membership />)
+  expect(screen.getByText(/pre-paid egghead membership/)).toBeInTheDocument()
+})
+
+describe('team billing', () => {
+  const nextDate = () =>
+    screen.getByText('Next Billing Date').nextElementSibling?.textContent
+
+  it('does not call a past-due plan canceled, and says how to pay', () => {
+    mockBilling = billing('past_due')
+    render(<BillingSection stripeCustomerId="cus_fixture" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(failed)
+    expect(screen.getByRole('alert')).toHaveTextContent(keepIt)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(ending)
+    expect(nextDate()).toBe('-')
+  })
+
+  it('says a past-due plan that is set to end still has a payment open', () => {
+    mockBilling = billing('past_due', {canceled_at: 1767268800})
+    render(<BillingSection stripeCustomerId="cus_fixture" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(ending)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/keep your/)
+    expect(nextDate()).toBe('Canceled')
+  })
+
+  it.each([
+    ['active', null, '2027/01/01'],
+    ['trialing', null, '2027/01/01'],
+    ['active', 1767268800, 'Canceled'],
+    ['canceled', 1767268800, 'Canceled'],
+  ])(
+    '%s, canceled at %s: next billing date %s',
+    (status, canceled_at, date) => {
+      mockBilling = billing(status, {canceled_at})
+      render(<BillingSection stripeCustomerId="cus_fixture" />)
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(nextDate()).toBe(date)
+    },
+  )
+})
