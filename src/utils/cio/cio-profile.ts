@@ -5,7 +5,7 @@ const cioAxios = axios.create({
   timeout: 3000,
 })
 
-type CioProfile = {
+export type CioProfile = {
   email?: unknown
   unsubscribed?: unknown
   attributes?: Record<string, unknown>

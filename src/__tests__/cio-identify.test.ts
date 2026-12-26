@@ -466,6 +466,8 @@ describe('/api/cio/identify/[id]', () => {
       cio_id: 'someone-id',
       keys: ['unsubscribed', 'unsubscribed_from_genai'],
     })
+    // Nor do we look anybody up for them.
+    expect(mockCioGet).not.toHaveBeenCalled()
   })
 
   test('the logged-in owner may re-subscribe', async () => {
@@ -478,6 +480,89 @@ describe('/api/cio/identify/[id]', () => {
     )
 
     expect(putBody()).toEqual({unsubscribed: false, _update: true})
+  })
+
+  // The unsubscribe button of Gmail and other mail apps switches off only this.
+  describe('somebody who switched our emails off in their mail app', () => {
+    const cookie = `${ACCESS_TOKEN_KEY}=good-token`
+    const preferences = (stored: unknown) =>
+      mockCioGet.mockResolvedValue({
+        data: {
+          customer: {
+            attributes: {cio_subscription_preferences: JSON.stringify(stored)},
+          },
+        },
+      })
+    beforeEach(() =>
+      mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}}),
+    )
+
+    test.each([
+      [{unsubscribed: false}, false],
+      [{unsubscribed_from_online_presence: false}, false],
+      [{unsubscribed: false}, 'false'],
+      [{unsubscribed_from_genai: false, newsletter_topics: ['topic_5']}, false],
+    ])('hears that %j did not work', async (body, email) => {
+      preferences({channels: {email}})
+      const res = await call('someone-id', body, {cookie})
+
+      expect(res.statusCode).toBe(502)
+      expect(putBody()).toEqual({_update: true})
+      // Nothing broke, so it's no error.
+      expect(loggedEvents('cio_identify_opt_in_not_saved')).toEqual([
+        ['warn', expect.anything(), {reason: 'email_off'}],
+      ])
+    })
+
+    test('is an error when the write failed as well', async () => {
+      preferences({channels: {email: false}})
+      mockPut.mockRejectedValue(new Error('timeout'))
+      await call('someone-id', {unsubscribed: false}, {cookie})
+      expect(loggedEvents('cio_identify_opt_in_not_saved')).toEqual([
+        ['error', expect.anything(), {reason: 'write_failed'}],
+      ])
+    })
+
+    test('is not offered newsletters back that would not come', async () => {
+      preferences({topics: {topic_5: true}, channels: {email: false}})
+      const res = await call(
+        'someone-id',
+        {unsubscribed_from_genai: true},
+        {cookie},
+      )
+
+      expect(res.body).toEqual({id: 'someone-id', newsletter_topics: []})
+      expect(putBody()).toMatchObject({
+        'cio_subscription_preferences.topics.topic_5': false,
+        'cio_subscription_preferences.topics.topic_6': false,
+      })
+      expect(loggedEvents('cio_identify_topics_unknown')).toEqual([])
+    })
+
+    test('can still opt out', async () => {
+      preferences({channels: {email: false}})
+      const res = await call('someone-id', {unsubscribed: true})
+      expect(res.statusCode).toBe(200)
+      expect(putBody()).toEqual({unsubscribed: true, _update: true})
+    })
+
+    test.each([
+      {channels: {email: true}},
+      {channels: {push: false}},
+      {topics: {topic_5: false}},
+    ])('does not stop somebody with %j', async (stored) => {
+      preferences(stored)
+      const res = await call('someone-id', {unsubscribed: false}, {cookie})
+      expect(res.statusCode).toBe(200)
+      expect(putBody()).toEqual({unsubscribed: false, _update: true})
+    })
+
+    test('does not stop anybody when we cannot tell', async () => {
+      mockCioGet.mockRejectedValue(new Error('timeout for someone-id'))
+      const res = await call('someone-id', {unsubscribed: false}, {cookie})
+      expect(res.statusCode).toBe(200)
+      expect(putBody()).toEqual({unsubscribed: false, _update: true})
+    })
   })
 
   test("a logged-in user can't re-subscribe someone else", async () => {

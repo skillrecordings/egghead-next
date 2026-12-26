@@ -9,6 +9,7 @@ import {inngest} from '@/inngest/inngest.server'
 import {SEND_SLACK_MESSAGE_EVENT} from '@/inngest/events/send-slack-message'
 import {existingCioEmail} from '@/utils/cio/existing-cio-email'
 import {
+  getsNoEmail,
   isNewsletterTopic,
   topicAttributes,
   topicsToSwitchOff,
@@ -188,6 +189,13 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         })
       }
 
+      // Then we'd say that our mails are back on, and none would come. We don't
+      // switch email on here: /confirmed gets here without a click.
+      const emailOff =
+        resubscribeKeys.some((key) => key in attributes) &&
+        (await getsNoEmail(id))
+      if (emailOff) for (const key of resubscribeKeys) delete attributes[key]
+
       if (typeof attributes.email === 'string') {
         const {allowed, reason} = await emailAllowed(
           ownsContact,
@@ -247,12 +255,17 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           (!saved || !(key in attributes)),
       )
       if (notSaved.length > 0) {
+        const reason = !saved
+          ? 'write_failed'
+          : emailOff
+          ? 'email_off'
+          : 'not_allowed'
         logEvent(
-          'error',
+          reason === 'email_off' ? 'warn' : 'error',
           notSaved.some((key) => body[key])
             ? 'cio_identify_opt_out_not_saved'
             : 'cio_identify_opt_in_not_saved',
-          {reason: saved ? 'not_allowed' : 'write_failed'},
+          {reason},
         )
         res.status(502).end()
         return
