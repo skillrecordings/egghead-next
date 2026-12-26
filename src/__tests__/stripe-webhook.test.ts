@@ -150,7 +150,7 @@ test('the same lifetime order has the same id each time', async () => {
     payment_intent: {id: 'pi_1', charges: {data: [{id: 'ch_1'}]}},
     line_items: {data: [{price: {id: 'price_lifetime'}}]},
   }
-  await processLifetimePurchase(order, {
+  await processLifetimePurchase(order, event(order), {
     run: async (_name: string, task: () => unknown) => task(),
     sendEvent: async (_name: string, purchase: unknown) =>
       void sent.push(purchase),

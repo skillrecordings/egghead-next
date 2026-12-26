@@ -4,13 +4,12 @@ import {
   SpecificProductPurchaseEventSchema,
 } from '@/inngest/events/specific-product-purchase'
 import {inngest} from '@/inngest/inngest.server'
+import {assertEmailTaken} from '@/inngest/utils/email-taken'
+import {isDoneBefore, rememberDone} from '@/inngest/utils/order-done'
 import {alertWorkshopPurchase} from '@/inngest/utils/workshop-order'
 import {sendAnEmail} from '@/utils/send-an-email'
 import {format} from 'date-fns'
 import {NonRetriableError} from 'inngest'
-
-// The address is no good, or refused our mail before. Trying again won't help.
-const POSTMARK_REFUSALS = [300, 406]
 
 export const sendSpecificProductEmail = inngest.createFunction(
   {
@@ -23,6 +22,9 @@ export const sendSpecificProductEmail = inngest.createFunction(
     event: SPECIFIC_PRODUCT_PURCHASE_EVENT,
   },
   async ({event, step}) => {
+    if (await isDoneBefore('workshop-email', event, step))
+      return {success: true, doneBefore: true}
+
     // Validate the event data against our schema
     const validatedData = await step.run('validate event data', async () => {
       try {
@@ -78,14 +80,12 @@ We will share the recording after the event and follow up with a summary of all 
           type: 'transactional',
           From: 'egghead Support <support@egghead.io>',
         })
-        // Without its message, which can have the address in it.
-        const code = answer?.ErrorCode
-        if (POSTMARK_REFUSALS.includes(code))
-          throw new NonRetriableError(`Postmark answered ${code}`)
-        if (code !== 0) throw new Error(`Postmark answered ${code}`)
+        assertEmailTaken(answer)
         return answer
       },
     )
+
+    await rememberDone('workshop-email', event, step)
 
     // Log the email sending result for monitoring
     console.log(`Email sent for product ${productId}`)

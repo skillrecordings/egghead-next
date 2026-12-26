@@ -3,6 +3,7 @@ import {
   SpecificProductPurchaseEventSchema,
 } from '@/inngest/events/specific-product-purchase'
 import {inngest} from '@/inngest/inngest.server'
+import {isDoneBefore, rememberDone} from '@/inngest/utils/order-done'
 import {postToSlack} from '@/lib/slack'
 import {stripe} from '@/utils/stripe'
 import {logEvent} from '@/utils/structured-log'
@@ -25,6 +26,9 @@ export const sendWorkshopPurchaseSlackNotification = inngest.createFunction(
       })
       return {success: false, skipped: true}
     }
+
+    if (await isDoneBefore('workshop-slack', event, step))
+      return {success: true, doneBefore: true}
 
     const validatedData = await step.run('validate event data', async () => {
       try {
@@ -68,6 +72,8 @@ export const sendWorkshopPurchaseSlackNotification = inngest.createFunction(
         })
       },
     )
+
+    await rememberDone('workshop-slack', event, step)
 
     return {
       success: true,

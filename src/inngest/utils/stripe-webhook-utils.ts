@@ -1,8 +1,9 @@
 import {stripe} from '@/utils/stripe'
 import Stripe from 'stripe'
 import {NonRetriableError} from 'inngest'
-import {getCustomerId, getCustomerDetails} from '@/inngest/utils/stripe-helpers'
+import {getCustomerDetails} from '@/inngest/utils/stripe-helpers'
 import {
+  alertLifetimePurchase,
   shouldProcessCheckoutSession,
   isLifetimePurchase,
 } from '@/inngest/utils/lifetime-helpers'
@@ -27,17 +28,28 @@ export const retrieveCustomer = async (
 export const handleLifetimePurchase = async (
   checkoutSession: Stripe.Checkout.Session,
   chargeId: string,
+  stripeEvent: {id: string; created: number},
   step: any,
 ) => {
   const checkoutSessionId = checkoutSession.id
   const stripePriceId = checkoutSession.line_items?.data[0]?.price?.id
-  const customerId = getCustomerId(checkoutSession.customer, checkoutSession)
+  const alert = (reason: 'no_customer' | 'no_email') =>
+    step.run('tell somebody about the lifetime order', () =>
+      alertLifetimePurchase(reason, {
+        amountTotal: checkoutSession.amount_total,
+        stripeEventId: stripeEvent.id,
+      }),
+    )
 
   // Step 1: Get customer details
   const customer = await step.run(
     'get customer details for lifetime',
     async () => retrieveCustomer(checkoutSession.customer),
   )
+
+  // Rails takes no lifetime order without a customer that has an address.
+  if (!customer) return alert('no_customer')
+  if (!customer.deleted && !customer.email) return alert('no_email')
 
   // Step 2: Extract customer email and name
   const {customerEmail, customerName} = getCustomerDetails(
@@ -54,10 +66,13 @@ export const handleLifetimePurchase = async (
       provider: 'stripe' as const,
       checkoutSessionId,
       priceId: stripePriceId || '',
-      customerId,
+      customerId: customer.id,
       stripeChargeIdentifier: chargeId,
       customerEmail,
       customerName,
+      orderedAt: stripeEvent.created,
+      stripeEventId: stripeEvent.id,
+      amountTotal: checkoutSession.amount_total,
     },
   })
 }
@@ -112,6 +127,7 @@ export const validateEnvironment = () => {
  */
 export const processLifetimePurchase = async (
   checkoutSession: Stripe.Checkout.Session,
+  stripeEvent: {id: string; created: number},
   step: any,
 ) => {
   // Validate if the checkout session should be processed
@@ -128,6 +144,6 @@ export const processLifetimePurchase = async (
 
   // Handle lifetime purchase if applicable
   if (isLifetimePurchase(checkoutSession)) {
-    await handleLifetimePurchase(checkoutSession, chargeId, step)
+    await handleLifetimePurchase(checkoutSession, chargeId, stripeEvent, step)
   }
 }

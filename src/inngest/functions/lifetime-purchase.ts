@@ -1,6 +1,10 @@
 import {inngest} from '@/inngest/inngest.server'
 import {LIFETIME_PURCHASE_EVENT} from '@/inngest/events/lifetime-purchase'
+import {alertLifetimePurchase} from '@/inngest/utils/lifetime-helpers'
+import {assertEmailTaken} from '@/inngest/utils/email-taken'
+import {isDoneBefore, rememberDone} from '@/inngest/utils/order-done'
 import {stripe} from '@/utils/stripe'
+import {logEvent} from '@/utils/structured-log'
 import {NonRetriableError} from 'inngest'
 import axios from 'axios'
 import {z} from 'zod'
@@ -8,6 +12,9 @@ import {sendAnEmail} from '@/utils/send-an-email'
 import {LifetimePromoEmail} from '@/emails/lifetime-promo-email'
 
 const LIFETIME_PRICE_ID = 'price_1P1Dip2nImeJXwdJCCqfTViv'
+
+// Stripe refuses to cancel one that is over.
+const PLAN_IS_OVER = ['canceled', 'incomplete_expired']
 
 const railsToken = process.env.EGGHEAD_SUPPORT_BOT_TOKEN || ''
 const EGGHEAD_AUTH_DOMAIN = process.env.NEXT_PUBLIC_AUTH_DOMAIN || ''
@@ -19,16 +26,26 @@ const eggAxios = axios.create({
   },
 })
 
+/** Null for one that Stripe doesn't have: Rails makes up ids for gifts. */
+const findPlan = (id: string) =>
+  stripe.subscriptions.retrieve(id).catch((error) => {
+    if (error?.code === 'resource_missing') return null
+    throw error
+  })
+
 export const lifetimePurchase = inngest.createFunction(
   {
     id: `commerce-lifetime-purchase`,
     name: 'Commerce: Lifetime Purchase',
+    onFailure: async ({event}) =>
+      alertLifetimePurchase('job_failed', event.data.event.data),
   },
   {
     event: LIFETIME_PURCHASE_EVENT,
   },
   async ({event, step}) => {
-    //   console.log(event.data)
+    if (await isDoneBefore('lifetime', event, step))
+      return {success: true, doneBefore: true}
 
     // Look up the user
     const customer = await step.run('get stripe customer', async () => {
@@ -48,7 +65,7 @@ export const lifetimePurchase = inngest.createFunction(
     const email = customer.email
 
     // Find or create the user with Lifetime Subscription
-    const {user, active_subscription_stripe_ids, is_new_user} = await step.run(
+    const {active_subscription_stripe_ids} = await step.run(
       'create user with lifetime subscription',
       async () => {
         // is this endpoint idempotent? Because inngest will run it multiple times.
@@ -72,26 +89,31 @@ export const lifetimePurchase = inngest.createFunction(
       },
     )
 
-    // Cancel any active subscriptions for the user
-    const cancelledSubscriptions = await step.run(
+    // Only the plans from before this order. An order can come again, when a
+    // newer plan is one that somebody wants.
+    const hasNewerPlan = await step.run(
       'cancel active subscriptions',
       async () => {
-        const cancelledSubscriptions = []
-
-        for (const subscriptionId of active_subscription_stripe_ids) {
-          const subscription = await stripe.subscriptions.cancel(
-            subscriptionId,
-            {
-              prorate: true,
-            },
-          )
-
-          cancelledSubscriptions.push(subscription)
+        let hasNewerPlan = false
+        for (const id of active_subscription_stripe_ids) {
+          const plan = await findPlan(id)
+          if (!plan || PLAN_IS_OVER.includes(plan.status)) continue
+          if (plan.created < event.data.orderedAt) {
+            await stripe.subscriptions.cancel(id, {prorate: true})
+          } else {
+            hasNewerPlan = true
+          }
         }
-
-        return cancelledSubscriptions
+        return hasNewerPlan
       },
     )
+    if (hasNewerPlan) {
+      await step.run('tell somebody about the newer plan', () =>
+        logEvent('warn', 'lifetime_purchase_newer_plan', {
+          stripe_event_id: event.data.stripeEventId,
+        }),
+      )
+    }
 
     // Send promo email with bonus workshop recordings
     await step.run('send promo email', async () => {
@@ -99,7 +121,7 @@ export const lifetimePurchase = inngest.createFunction(
         throw new NonRetriableError('Customer email not found')
       }
 
-      await sendAnEmail({
+      const answer = await sendAnEmail({
         Component: LifetimePromoEmail,
         componentProps: {
           customerName: customer.name || undefined,
@@ -112,9 +134,10 @@ export const lifetimePurchase = inngest.createFunction(
         ReplyTo: 'support@egghead.io',
         type: 'transactional',
       })
+      assertEmailTaken(answer)
     })
 
-    // return {user, isNewUser: is_new_user, cancelledSubscriptions}
+    await rememberDone('lifetime', event, step)
     return {success: true}
   },
 )
