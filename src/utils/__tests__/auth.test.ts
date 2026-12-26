@@ -414,6 +414,31 @@ describe('Auth.setSession cookie readback', () => {
     expect(localStorage.getItem(ACCESS_TOKEN_KEY) === fresh).toBe(true)
   })
 
+  test('signing in works when storage is full, whatever it had before', async () => {
+    seedSession('old-fixture')
+    localStorage.setItem(EXPIRES_AT_KEY, JSON.stringify(Date.now() - 1000))
+    const user = {id: 42, email: 'learner@example.com'}
+    mockHttp.get.mockResolvedValue({status: 200, data: user})
+    const auth = new Auth()
+
+    const full = jest.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      await expect(auth.setSession('fresh-fixture', '7200')).resolves.toEqual(
+        user,
+      )
+      await expect(auth.refreshUser()).resolves.toEqual(user)
+    } finally {
+      full.mockRestore()
+    }
+
+    expect(auth.getAuthToken()).toBe('fresh-fixture')
+    // Nobody else's is left either.
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull()
+    expect(auth.getLocalUser()).toBeUndefined()
+  })
+
   test('reports set then refresh_ok without sending the token', async () => {
     mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
 

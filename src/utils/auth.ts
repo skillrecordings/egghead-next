@@ -75,6 +75,16 @@ export function endToken(token: unknown) {
 
 const SIXTY_DAYS_IN_SECONDS = JSON.stringify(60 * 24 * 60 * 60)
 
+// The cookie says who's signed in, and storage only has a copy. If that's full,
+// the old copy goes too: it can be somebody else's, or say that this login ran out.
+function keepCopy(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    localStorage.removeItem(key)
+  }
+}
+
 // Sign-in diagnostics. Reports presence booleans only, never token values.
 // After refresh: refresh_ok, cleared (zombie cleanup removed the cookie), or
 // refresh_null (no user, cookie kept). A rejected refresh reports refresh_null
@@ -158,10 +168,10 @@ export default class Auth {
         )
         const user = data.user
 
-        localStorage.setItem(ACCESS_TOKEN_KEY, data.access_token.token)
-        localStorage.setItem(EXPIRES_AT_KEY, expiresAt)
-        localStorage.setItem(USER_KEY, JSON.stringify(user))
-        localStorage.setItem(VIEWING_AS_USER_KEY, get(user, 'email'))
+        keepCopy(ACCESS_TOKEN_KEY, data.access_token.token)
+        keepCopy(EXPIRES_AT_KEY, expiresAt)
+        keepCopy(USER_KEY, JSON.stringify(user))
+        keepCopy(VIEWING_AS_USER_KEY, get(user, 'email'))
 
         saveCioIdCookie(user.contact_id)
 
@@ -392,7 +402,7 @@ export default class Auth {
 
           analytics.identify(data)
           saveCioIdCookie(data.contact_id)
-          localStorage.setItem(USER_KEY, JSON.stringify(data))
+          keepCopy(USER_KEY, JSON.stringify(data))
           const userCookie = serializeUserCookie(data)
           if (userCookie) {
             cookie.set(EGGHEAD_USER_COOKIE_KEY, userCookie, {
@@ -442,8 +452,8 @@ export default class Auth {
       const millisecondsInADay = 60 * 60 * 24 * 1000
       const expiresInDays = Math.floor((expiresAt - now) / millisecondsInADay)
 
-      localStorage.setItem(ACCESS_TOKEN_KEY, accessToken)
-      localStorage.setItem(EXPIRES_AT_KEY, JSON.stringify(expiresAt))
+      keepCopy(ACCESS_TOKEN_KEY, accessToken)
+      keepCopy(EXPIRES_AT_KEY, JSON.stringify(expiresAt))
       cookie.set(ACCESS_TOKEN_KEY, accessToken, {
         expires: expiresInDays,
         domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
