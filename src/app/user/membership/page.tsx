@@ -122,15 +122,21 @@ const Membership = () => {
           </h2>
           <p className="mb-3 md:mb-4">
             You have <strong>PRO</strong>
-            <sup>⭐️</sup> access through a team subscription managed by{' '}
-            <strong>
-              <a
-                href={`mailto:${accountOwner.email}`}
-                className="dark:text-white hover:underline"
-              >
-                {accountOwner.email}
-              </a>
-            </strong>
+            <sup>⭐️</sup> access through a team subscription
+            {accountOwner?.email && (
+              <>
+                {' '}
+                managed by{' '}
+                <strong>
+                  <a
+                    href={`mailto:${accountOwner.email}`}
+                    className="dark:text-white hover:underline"
+                  >
+                    {accountOwner.email}
+                  </a>
+                </strong>
+              </>
+            )}
             .
           </p>
           <p>
@@ -144,16 +150,21 @@ const Membership = () => {
               >
                 support@egghead.io
               </a>
-            </strong>{' '}
-            or your{' '}
-            <strong>
-              <a
-                href={`mailto:${accountOwner.email}`}
-                className="hover:underline duration-100"
-              >
-                team manager
-              </a>
             </strong>
+            {accountOwner?.email && (
+              <>
+                {' '}
+                or your{' '}
+                <strong>
+                  <a
+                    href={`mailto:${accountOwner.email}`}
+                    className="hover:underline duration-100"
+                  >
+                    team manager
+                  </a>
+                </strong>
+              </>
+            )}
             .
           </p>
         </div>

@@ -146,6 +146,65 @@ it.each(['active', 'trialing', 'past_due'])(
   },
 )
 
+describe('somebody with an ended plan of their own', () => {
+  const own = {capacity: 0, owner: {id: 42, email: 'me@example.invalid'}}
+  const theirs = {
+    capacity: 3,
+    owner: {id: 7, email: 'owner@example.invalid'},
+    members: [{id: 7}, {id: 42}],
+  }
+
+  it('is on the team that pays for them now, whichever comes first', () => {
+    const accounts = [account('canceled', own), account('active', theirs)]
+    mockAccounts = accounts
+    const view = render(<Membership />)
+    const says = () => {
+      expect(
+        screen.getByText('You are a member of a team account.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', {name: 'owner@example.invalid'}),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(freePage)).not.toBeInTheDocument()
+    }
+    says()
+    mockAccounts = [...accounts].reverse()
+    view.rerender(<Membership />)
+    says()
+  })
+
+  it('still sees the team when nobody owns it', () => {
+    mockAccounts = [
+      account('canceled', own),
+      account('active', {...theirs, owner: null}),
+    ]
+    render(<Membership />)
+    expect(
+      screen.getByText('You are a member of a team account.'),
+    ).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/managed by|manager|undefined/)
+    expect(
+      screen.getByRole('link', {name: 'support@egghead.io'}),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the free page when that team ended too', () => {
+    mockAccounts = [account('canceled', own), account('canceled', theirs)]
+    render(<Membership />)
+    expect(screen.getByText(freePage)).toBeInTheDocument()
+  })
+
+  it('sees their own billing while their own plan runs', () => {
+    mockAccounts = [
+      account('active', theirs),
+      account('active', {...own, capacity: 1}),
+    ]
+    mockBilling = billing('active')
+    render(<Membership />)
+    expect(billingLink()).toHaveAttribute('href', portalUrl)
+  })
+})
+
 it('does not call somebody a member of a team whose plan ended', () => {
   mockAccounts = [
     account('canceled', {

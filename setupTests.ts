@@ -16,6 +16,17 @@ declare global {
        *  Match wheter the XState State matches the provided value.
        */
       toMatchState(state: string | object): CustomMatcherResult
+
+      // The jest-dom matchers our tests use. Its own types aren't visible to
+      // TypeScript here, so add a line when a test needs another matcher.
+      toBeDisabled(): R
+      toBeEnabled(): R
+      toBeInTheDocument(): R
+      toHaveAttribute(name: string, value?: unknown): R
+      toHaveTextContent(
+        content: string | RegExp,
+        options?: {normalizeWhitespace: boolean},
+      ): R
     }
   }
 }
