@@ -61,6 +61,20 @@ test.each(pages)(
   },
 )
 
+// The page asks again when they come back to its tab, and keeps the earlier answer.
+test.each(pages)(
+  '/confirm/%s still thanks a buyer whose open page is looked up too late',
+  (_name, Page) => {
+    answer({
+      data: {session: {payment_status: 'paid'}},
+      error: {data: {code: 'NOT_FOUND'}},
+    })
+    render(<Page />)
+    expect(screen.getByText('Thank you')).toBeTruthy()
+    expect(screen.queryByText('This confirmation link has expired')).toBeNull()
+  },
+)
+
 test.each(pages)('/confirm/%s thanks a buyer', (_name, Page) => {
   answer({data: {session: {payment_status: 'paid'}}})
   render(<Page />)
