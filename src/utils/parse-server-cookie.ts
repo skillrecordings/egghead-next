@@ -1,16 +1,9 @@
 import {ACCESS_TOKEN_KEY} from './auth'
 import serverCookie from 'cookie'
 import {CIO_IDENTIFIER_KEY} from '@/config'
+import {isValidCioId} from '@/utils/cio/cio-id'
 
-// Customer.io ids seen in practice: alphanumerics plus `-`, `_`, `@`, `.`.
-// Require at least one alphanumeric so `.`/`..` can never act as a path segment.
-const CIO_ID_PATTERN = /^[A-Za-z0-9_\-@.]{1,100}$/
-
-export function isValidCioId(id: unknown): id is string {
-  return (
-    typeof id === 'string' && CIO_ID_PATTERN.test(id) && /[A-Za-z0-9]/.test(id)
-  )
-}
+export {isValidCioId}
 
 export function getTokenFromCookieHeaders(serverCookies: string) {
   const parsedCookie = serverCookie.parse(serverCookies)

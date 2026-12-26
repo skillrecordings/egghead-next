@@ -1,0 +1,19 @@
+// Customer.io ids seen in practice: alphanumerics plus `-`, `_`, `@`, `.`.
+// Require at least one alphanumeric so `.`/`..` can never act as a path segment.
+const CIO_ID_PATTERN = /^[A-Za-z0-9_\-@.]{1,100}$/
+
+// The ids Customer.io makes up itself, as in the `_cio_id` of its links, and as
+// its API takes them. Ours come from Rails and start with `co_`.
+const CUSTOMER_IO_OWN_ID = /^(?:cio_.*|[0-9a-f]{16,20})$/i
+
+export const isCustomerIoOwnId = (id: string) => CUSTOMER_IO_OWN_ID.test(id)
+
+/** An id that can be one of ours. */
+export function isValidCioId(id: unknown): id is string {
+  return (
+    typeof id === 'string' &&
+    CIO_ID_PATTERN.test(id) &&
+    /[A-Za-z0-9]/.test(id) &&
+    !isCustomerIoOwnId(id)
+  )
+}

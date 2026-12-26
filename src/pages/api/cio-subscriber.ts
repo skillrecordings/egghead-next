@@ -7,6 +7,7 @@ import {
 import getTracer from '@/utils/honeycomb-tracer'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import {CIO_IDENTIFIER_KEY} from '@/config'
+import {isCustomerIoOwnId} from '@/utils/cio/cio-id'
 import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
 import {reportCioApiError} from '@/utils/cio/report-cio-api-error'
 import {logEvent} from '@/utils/structured-log'
@@ -54,6 +55,27 @@ async function fetchEggheadUser(token: any) {
 function allowBriefReuse(res: NextApiResponse) {
   res.setHeader('Cache-Control', 'private, max-age=60')
   res.setHeader('Vary', 'Cookie')
+}
+
+/**
+ * Some browsers still have an id of Customer.io's own in our cookie. Ours can be
+ * there next to it, because a browser keeps one with a domain and one without.
+ */
+function cookiesToRemove(cookies: string) {
+  const ids = cookies
+    .split(/; */)
+    .filter((cookie) => cookie.startsWith(`${CIO_IDENTIFIER_KEY}=`))
+    .map((cookie) => cookie.slice(CIO_IDENTIFIER_KEY.length + 1))
+  if (!ids.some(isCustomerIoOwnId)) return []
+
+  const remove = (domain?: string) =>
+    serverCookie.serialize(CIO_IDENTIFIER_KEY, '', {
+      path: '/',
+      maxAge: 0,
+      domain,
+    })
+  const withDomain = remove(process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN)
+  return ids.some(isValidCioId) ? [withDomain] : [withDomain, remove()]
 }
 
 // Subscriber data (email, attributes) is only ever returned for the logged-in
@@ -168,6 +190,9 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
     return
   }
 
+  const removed = cookiesToRemove(req.headers.cookie)
+  if (removed.length > 0) res.setHeader('Set-Cookie', removed)
+
   try {
     // cioId is already validated; malformed cookie values come back empty.
     const {cioId, eggheadToken} = getTokenFromCookieHeaders(
@@ -209,7 +234,8 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
             maxAge: 31556952,
           },
         )
-        res.setHeader('Set-Cookie', cioCookie)
+        // Last, so that it stays.
+        res.setHeader('Set-Cookie', [...removed, cioCookie])
       }
       logEvent('debug', 'cio_subscriber_success', {
         request_id: requestId,
