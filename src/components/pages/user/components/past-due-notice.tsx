@@ -57,6 +57,13 @@ export const PastDueEndingNotice = () => (
   </Notice>
 )
 
+/** Stripe ended the plan and the rest of the site hasn't heard of it yet. */
+export const MembershipEndedNotice = () => (
+  <Notice title="Your membership has ended">
+    <p>It can take a minute for the rest of the site to show it.</p>
+  </Notice>
+)
+
 /** Stripe's own page has no Cancel for a past-due plan, so this is the way. */
 export const CancelPastDue = ({
   stripeCustomerId,

@@ -49,6 +49,14 @@ export const useAccount = () => {
       },
     )
 
+  /** Somebody else's team, or a second account of their own, that still runs. */
+  const hasOtherRunningAccount = Boolean(
+    userAccounts?.some(
+      (other: {subscriptions?: {status: string}[]}) =>
+        other !== account && other.subscriptions?.some(isRunningPlan),
+    ),
+  )
+
   const subscription = account?.subscriptions?.find(isRunningPlan)
   const giftExpiration = subscription?.current_period_end
   const isGiftExpired = isPast(new Date(giftExpiration))
@@ -87,6 +95,7 @@ export const useAccount = () => {
 
   return {
     account,
+    hasOtherRunningAccount,
     isActiveAccountMember,
     isTeamAccountOwner,
     isAccountOwner,

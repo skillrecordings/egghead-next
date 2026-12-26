@@ -23,6 +23,7 @@ export const subscriptionDetailsRouter = router({
       const {url} = await stripeRequest(async () => {
         const {data} = await stripe.subscriptions.list({
           customer: stripeCustomerId,
+          limit: 100,
         })
         return openCancelPage(stripeCustomerId, data)
       })
@@ -42,7 +43,7 @@ export const subscriptionDetailsRouter = router({
       assertOwnsStripeCustomer(viewer, stripeCustomerId)
 
       const subscriptions = await stripeRequest(() =>
-        stripe.subscriptions.list({customer: stripeCustomerId}),
+        stripe.subscriptions.list({customer: stripeCustomerId, limit: 100}),
       )
 
       const session = await stripeRequest(() =>
