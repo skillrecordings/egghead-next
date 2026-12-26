@@ -16,18 +16,6 @@ const WorkshopTransactions: React.FunctionComponent<
 
   const Heading = headingAs ?? 'p'
 
-  const getWorkshopInvoiceUrl = (chargeId: string, workshopType: string) => {
-    // Map workshop types to their invoice paths
-    const workshopPaths: Record<string, string> = {
-      'claude-code': '/workshop/claude-code/invoice',
-      cursor: '/workshop/cursor/invoice',
-      // Add more workshop types as needed
-    }
-
-    const path = workshopPaths[workshopType] || '/workshop/claude-code/invoice'
-    return `${path}/${chargeId}`
-  }
-
   if (status === 'loading') {
     return null
   }
@@ -44,7 +32,7 @@ const WorkshopTransactions: React.FunctionComponent<
         </Heading>
         <div>
           <ul className="space-y-6">
-            {workshopTransactions.map((transaction: any) => {
+            {workshopTransactions.map((transaction) => {
               return (
                 <li key={transaction.id}>
                   <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-4 space-y-2 sm:space-y-0">
@@ -62,10 +50,7 @@ const WorkshopTransactions: React.FunctionComponent<
                     <div>
                       <a
                         className="w-full px-2 py-1 font-semibold text-center text-white transition-all duration-150 ease-in-out bg-blue-600 rounded-md shadow-lg md:w-auto hover:bg-indigo-600 hover:scale-105"
-                        href={getWorkshopInvoiceUrl(
-                          transaction.charge_id,
-                          transaction.workshop_type,
-                        )}
+                        href={`/workshop/invoice/${transaction.id}`}
                       >
                         view invoice
                       </a>
