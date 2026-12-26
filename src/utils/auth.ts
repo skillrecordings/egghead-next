@@ -175,6 +175,11 @@ export default class Auth {
 
         saveCioIdCookie(user.contact_id)
 
+        // It's still the last person's. The next look at the account writes a new one.
+        cookie.remove(EGGHEAD_USER_COOKIE_KEY, {
+          domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
+          path: '/',
+        })
         cookie.set(ACCESS_TOKEN_KEY, data.access_token.token, {
           expires: parseInt(expiresAt, 10),
           domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,

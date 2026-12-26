@@ -270,6 +270,47 @@ describe('Auth.refreshUser', () => {
     },
   )
 
+  describe('viewing as somebody else', () => {
+    const member = {id: 7, email: 'member@example.com', contact_id: 'co_member'}
+    const view = async (auth: Auth) => {
+      seedSession('staffs-own')
+      mockHttp.post.mockResolvedValue({
+        status: 200,
+        data: {
+          access_token: {token: 'members', expires_in: 1800},
+          user: member,
+        },
+      })
+      await auth.becomeUser(member.email, 'staffs-own')
+    }
+
+    test('leaves nothing that says who was signed in before', async () => {
+      const auth = new Auth()
+      await view(auth)
+
+      expect(auth.getAuthToken()).toBe('members')
+      expect(auth.getLocalUser()).toEqual(member)
+      expect(mockCookieStore.has(EGGHEAD_USER_COOKIE_KEY)).toBe(false)
+      expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('co_member')
+    })
+
+    test('leaves nothing of them after half an hour', async () => {
+      const auth = new Auth()
+      await view(auth)
+      mockHttp.get.mockResolvedValue({status: 200, data: member})
+      await auth.refreshUser()
+      expect(mockCookieStore.has(EGGHEAD_USER_COOKIE_KEY)).toBe(true)
+
+      const later = Date.now() + 1801 * 1000
+      const now = jest.spyOn(Date.prototype, 'getTime').mockReturnValue(later)
+      expect(auth.getAuthToken()).toBeUndefined()
+      now.mockRestore()
+
+      expect([...mockCookieStore.keys()]).toEqual([])
+      expect(localStorage.length).toBe(0)
+    })
+  })
+
   test('uses the cookie as the auth source of truth when expiration metadata is missing', () => {
     mockCookieStore.set(ACCESS_TOKEN_KEY, 'cookie-token')
 
