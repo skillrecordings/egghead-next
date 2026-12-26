@@ -58,6 +58,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   jest.spyOn(console, 'error').mockImplementation(() => {})
   jest.spyOn(console, 'log').mockImplementation(() => {})
+  ;(stripe.subscriptions.list as jest.Mock).mockResolvedValue({data: []})
   ;(loadCurrentUser as jest.Mock).mockResolvedValue({id: 1})
   ;(loadUserAccounts as jest.Mock).mockResolvedValue([
     {stripe_customer_id: customerId},

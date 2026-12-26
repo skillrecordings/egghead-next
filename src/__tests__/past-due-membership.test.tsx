@@ -1,17 +1,25 @@
 /** @jest-environment jsdom */
 import React from 'react'
-import {render, screen} from '@testing-library/react'
+import {act, fireEvent, render, screen} from '@testing-library/react'
+import toast from 'react-hot-toast'
 import Membership from '@/app/user/membership/page'
 import BillingSection from '@/components/team/billing-section'
 
 const mockUser = {id: 42, is_pro: true, roles: [] as string[]}
 let mockAccounts: unknown[] = []
 let mockBilling: unknown
+const mockCancel = jest.fn()
+let mockCancelling = false
+let mockHandlers: {onSuccess(data: {url: string}): void; onError(): void}
 
 jest.mock('@/context/viewer-context', () => ({
   useViewer: () => ({viewer: mockUser}),
 }))
 jest.mock('@/utils/analytics', () => ({track: jest.fn()}))
+jest.mock('react-hot-toast', () => ({
+  __esModule: true,
+  default: {error: jest.fn()},
+}))
 jest.mock('@/components/pricing/pricing-widget', () => () => <p>Pricing</p>)
 jest.mock('@/app/_trpc/client', () => ({
   trpc: {
@@ -23,6 +31,12 @@ jest.mock('@/app/_trpc/client', () => ({
     subscriptionDetails: {
       forStripeCustomerId: {
         useQuery: () => ({status: 'success', data: mockBilling}),
+      },
+      cancelPastDue: {
+        useMutation: (handlers: typeof mockHandlers) => {
+          mockHandlers = handlers
+          return {mutate: mockCancel, isLoading: mockCancelling}
+        },
       },
     },
   },
@@ -73,8 +87,10 @@ function billing(status: string, more: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   jest.spyOn(console, 'debug').mockImplementation(() => {})
+  jest.clearAllMocks()
   mockAccounts = []
   mockBilling = undefined
+  mockCancelling = false
 })
 afterEach(() => jest.restoreAllMocks())
 
@@ -261,6 +277,105 @@ it('still shows a running gift as a gift', () => {
   ]
   render(<Membership />)
   expect(screen.getByText(/pre-paid egghead membership/)).toBeInTheDocument()
+})
+
+describe('canceling a past-due plan', () => {
+  const pastDue = (
+    pastDueCancel: 'here' | 'support' | null,
+    status = 'past_due',
+  ) => ({
+    ...billing(status),
+    pastDueCancel,
+  })
+  const cancel = () => screen.queryByRole('button', {name: 'Cancel Membership'})
+
+  it.each([
+    [1, 'Canceling ends this membership right away.'],
+    [3, 'Canceling ends the team membership right away, for everyone on it.'],
+  ])(
+    'with %i seats, says what it does and asks our server',
+    (capacity, says) => {
+      mockAccounts = [account('past_due', {capacity})]
+      mockBilling = pastDue('here')
+      const view = render(<Membership />)
+      expect(screen.getByText(says)).toBeInTheDocument()
+      expect(billingLink()).toHaveAttribute('href', portalUrl)
+      fireEvent.click(cancel()!)
+      expect(mockCancel).toHaveBeenCalledWith({stripeCustomerId: 'cus_fixture'})
+
+      mockCancelling = true
+      view.rerender(<Membership />)
+      expect(
+        screen.getByRole('button', {name: 'Opening Stripe…'}),
+      ).toBeDisabled()
+    },
+  )
+
+  it('goes to the page our server opened', () => {
+    mockAccounts = [account('past_due')]
+    mockBilling = pastDue('here')
+    render(<Membership />)
+    act(() => mockHandlers.onSuccess({url: '#the-cancel-page'}))
+    expect(window.location.hash).toBe('#the-cancel-page')
+  })
+
+  it('says so when Stripe’s page can’t be opened', () => {
+    mockAccounts = [account('past_due')]
+    mockBilling = pastDue('here')
+    render(<Membership />)
+    act(() => mockHandlers.onError())
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('support@egghead.io'),
+      expect.anything(),
+    )
+  })
+
+  it.each(['past_due', 'active'])(
+    'sends somebody with several plans to Support, also when the newest is %s',
+    (status) => {
+      mockAccounts = [account('active')]
+      mockBilling = pastDue('support', status)
+      render(<Membership />)
+      expect(screen.getByText(/more than one plan/)).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', {name: 'support@egghead.io'}),
+      ).toHaveAttribute('href', 'mailto:support@egghead.io')
+      expect(cancel()).toBeNull()
+      expect(billingLink()).toHaveAttribute('href', portalUrl)
+    },
+  )
+
+  it('sends them to Support when the newest of several is set to end', () => {
+    const more = {cancel_at_period_end: true, canceled_at: 1767268800}
+    mockAccounts = [account('past_due')]
+    mockBilling = {...billing('past_due', more), pastDueCancel: 'support'}
+    const view = render(<Membership />)
+    expect(screen.getByText(/more than one plan/)).toBeInTheDocument()
+    expect(screen.queryByText(ending)).not.toBeInTheDocument()
+    view.rerender(<BillingSection stripeCustomerId="cus_fixture" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/more than one plan/)
+  })
+
+  it('has no button of our own while Stripe’s page still cancels', () => {
+    mockAccounts = [account('past_due')]
+    mockBilling = pastDue(null)
+    render(<Membership />)
+    expect(screen.getByText(failed)).toBeInTheDocument()
+    expect(cancel()).toBeNull()
+  })
+
+  it('is there on the team page too', () => {
+    mockBilling = pastDue('here')
+    const view = render(<BillingSection stripeCustomerId="cus_fixture" />)
+    expect(screen.getByText(/for everyone on it/)).toBeInTheDocument()
+    fireEvent.click(cancel()!)
+    expect(mockCancel).toHaveBeenCalledWith({stripeCustomerId: 'cus_fixture'})
+
+    mockBilling = pastDue('support', 'active')
+    view.rerender(<BillingSection stripeCustomerId="cus_fixture" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/more than one plan/)
+    expect(cancel()).toBeNull()
+  })
 })
 
 describe('team billing', () => {
