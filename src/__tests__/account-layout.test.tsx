@@ -78,6 +78,26 @@ test('an outage leaves the retry button in place', async () => {
   expect(html).not.toContain('Member details')
 })
 
+test.each([
+  ['active', true],
+  ['trialing', true],
+  ['past_due', true],
+  ['canceled', false],
+  ['unpaid', false],
+])(
+  'the owner of a team whose plan is %s has a Team entry: %s',
+  async (status, shown) => {
+    mockAuthenticated = true
+    ;(lookup as jest.Mock).mockResolvedValueOnce({
+      id: 42,
+      email: 'owner@example.invalid',
+      memberships: [{status, owner: {email: 'owner@example.invalid'}}],
+    })
+    const html = renderToStaticMarkup(await layout())
+    expect(html.includes('href="/user/team"')).toBe(shown)
+  },
+)
+
 test('a member sees the requested page', async () => {
   mockAuthenticated = true
   ;(lookup as jest.Mock).mockResolvedValueOnce({id: 42})

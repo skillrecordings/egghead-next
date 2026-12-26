@@ -6,6 +6,11 @@ import isEmpty from 'lodash/isEmpty'
 import {recur} from '@/utils/recur'
 import {Stripe} from 'stripe'
 import {trpc} from '@/app/_trpc/client'
+import {isRunningPlan} from '@/utils/running-plan'
+import {
+  PastDueEndingNotice,
+  PastDueNotice,
+} from '@/components/pages/user/components/past-due-notice'
 
 const formatAmountWithCurrency = (
   amountInCents: number,
@@ -85,8 +90,9 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
     .every((isValid) => isValid)
 
   const activeSubscription =
-    subscriptionData.subscription?.status === 'active' &&
-    !subscriptionData.subscription.canceled_at
+    isRunningPlan(subscriptionData.subscription) &&
+    !subscriptionData.subscription?.canceled_at
+  const paymentFailed = subscriptionData.subscription?.status === 'past_due'
 
   // If it is too early in the billing period or if the subscription was just
   // created, there may not be an upcoming invoice generated yet. In that case,
@@ -96,6 +102,9 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
   let nextBillDateDisplay: string
   if (!activeSubscription) {
     nextBillDateDisplay = 'Canceled'
+  } else if (paymentFailed) {
+    // Stripe is retrying the last payment. The next period's date would mislead.
+    nextBillDateDisplay = '-'
   } else if (activeSubscription && isEmpty(subscriptionData.upcomingInvoice)) {
     nextBillDateDisplay = 'Pending'
   } else if (activeSubscription && nextPaymentAttempt) {
@@ -153,6 +162,11 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
           </a>
         </span>
       </div>
+      {paymentFailed && (
+        <div role="alert">
+          {activeSubscription ? <PastDueNotice /> : <PastDueEndingNotice />}
+        </div>
+      )}
       {status === 'success' && (
         <div className="flex flex-col space-y-2 border rounded-md border-gray-300 mt-4 p-3 md:p-4">
           <div className="flex flex-col space-y-3">

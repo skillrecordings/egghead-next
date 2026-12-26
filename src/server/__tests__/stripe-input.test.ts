@@ -12,6 +12,8 @@ jest.mock('@/utils/stripe', () => ({
     checkout: {sessions: {retrieve: jest.fn()}},
     customers: {retrieve: jest.fn()},
     billingPortal: {sessions: {create: jest.fn()}},
+    subscriptions: {list: jest.fn()},
+    invoices: {retrieveUpcoming: jest.fn()},
   },
 }))
 jest.mock('@/lib/feature-flags', () => ({getFeatureFlag: jest.fn()}))
@@ -132,6 +134,31 @@ test('owned missing customer becomes NOT_FOUND after ownership check', async () 
     token: 'test-token',
     user_id: 1,
   })
+})
+
+test.each([
+  ['an unfinished checkout never hides the plan', 'past_due'],
+  ['nor for a paid plan', 'active'],
+])('%s', async (_name, status) => {
+  const plan = (id: string, planStatus: string) => ({
+    id,
+    status: planStatus,
+    latest_invoice: {id: 'in_example'},
+    items: {data: [{price: {product: {name: 'Pro'}}}]},
+  })
+  portal.mockResolvedValue({url: 'https://example.invalid/portal'})
+  customers.mockResolvedValue({id: customerId, balance: 0})
+  ;(stripe.subscriptions.list as jest.Mock).mockResolvedValue({
+    data: [plan('sub_unfinished', 'incomplete'), plan('sub_theirs', status)],
+  })
+  ;(stripe.invoices.retrieveUpcoming as jest.Mock).mockResolvedValue(null)
+  const result = await subscriptions.forStripeCustomerId({
+    stripeCustomerId: customerId,
+  })
+  expect(result.subscription?.id).toBe('sub_theirs')
+  expect(portal).toHaveBeenCalledWith(
+    expect.objectContaining({customer: customerId}),
+  )
 })
 
 test('unowned customer never reaches Stripe', async () => {

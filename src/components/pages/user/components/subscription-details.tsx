@@ -6,6 +6,7 @@ import {format} from 'date-fns'
 import {recur} from '@/utils/recur'
 import {useAccount} from '@/hooks/use-account'
 import {trpc} from '@/app/_trpc/client'
+import {PastDueEndingNotice, PastDueNotice} from './past-due-notice'
 
 type SubscriptionDetailsProps = {
   stripeCustomerId: string
@@ -67,8 +68,26 @@ const SubscriptionDetails: React.FunctionComponent<
     subscriptionData?.subscription?.cancel_at_period_end
   const teamAccountPendingCancelation = isTeamAccountOwner && pendingCancelation
 
+  const paymentFailed = subscriptionData?.subscription?.status === 'past_due'
+  const isSetToEnd =
+    pendingCancelation || Boolean(subscriptionData?.subscription?.cancel_at)
+  const renewsOn = format(
+    new Date((subscriptionData?.subscription?.current_period_end || 0) * 1000),
+    'PPP',
+  )
+
   if (status === 'loading' || !subscriptionData) return null
   switch (true) {
+    case paymentFailed:
+      return (
+        <div>
+          {isSetToEnd ? <PastDueEndingNotice /> : <PastDueNotice />}
+          <SubscriptionPortalLink
+            subscriptionPortalUrl={subscriptionData.portalUrl}
+          />
+          {isTeamAccountOwner && <TeamMembersLink />}
+        </div>
+      )
     case teamAccountPendingCancelation:
       return (
         <div>
@@ -112,7 +131,7 @@ const SubscriptionDetails: React.FunctionComponent<
           />
         </div>
       )
-    case isTeamAccountOwner:
+    case isTeamAccountOwner && Boolean(subscriptionData.subscription):
       return (
         <div>
           <div className="md:w-[75ch] mx-auto">
@@ -132,11 +151,7 @@ const SubscriptionDetails: React.FunctionComponent<
                 Your {recur(subscriptionData.price)}ly team membership of{' '}
                 {account?.capacity} seats will{' '}
                 <strong>
-                  automatically renew for {subscriptionPrice} on{' '}
-                  {format(
-                    new Date(account.subscriptions[0].current_period_end),
-                    'PPP',
-                  )}
+                  automatically renew for {subscriptionPrice} on {renewsOn}
                 </strong>
                 .
               </p>
@@ -150,11 +165,7 @@ const SubscriptionDetails: React.FunctionComponent<
           <SubscriptionPortalLink
             subscriptionPortalUrl={subscriptionData.portalUrl}
           />
-          <p className="mt-4 w-fit mx-auto">
-            <Link href="/team" className="underline text-blue-600">
-              add/remove team members here
-            </Link>
-          </p>
+          <TeamMembersLink />
         </div>
       )
     case pendingCancelation:
@@ -213,11 +224,7 @@ const SubscriptionDetails: React.FunctionComponent<
               Your {recur(subscriptionData.price)}ly membership will
               automatically renew for{' '}
               <strong>
-                {subscriptionPrice} on{' '}
-                {format(
-                  new Date(account.subscriptions[0].current_period_end),
-                  'PPP',
-                )}
+                {subscriptionPrice} on {renewsOn}
               </strong>
               .
             </p>
@@ -252,6 +259,14 @@ const SubscriptionDetails: React.FunctionComponent<
     </div>
   )
 }
+
+const TeamMembersLink = () => (
+  <p className="mt-4 w-fit mx-auto">
+    <Link href="/team" className="underline text-blue-600">
+      add/remove team members here
+    </Link>
+  </p>
+)
 
 const SubscriptionPortalLink = ({
   subscriptionPortalUrl,

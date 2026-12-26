@@ -1,6 +1,7 @@
 import {isPast} from 'date-fns'
 import {useViewer} from '../context/viewer-context'
 import {trpc} from '@/app/_trpc/client'
+import {isRunningPlan} from '@/utils/running-plan'
 
 export const useAccount = () => {
   const {viewer} = useViewer()
@@ -19,9 +20,7 @@ export const useAccount = () => {
         },
       )
 
-      const accountIsActive = account.subscriptions?.some(
-        (subscription: {status: string}) => subscription.status === 'active',
-      )
+      const accountIsActive = account.subscriptions?.some(isRunningPlan)
 
       return accountMemberFound && accountIsActive
     },
@@ -42,22 +41,17 @@ export const useAccount = () => {
     isAccountOwner &&
     userAccounts?.find(
       (account: {owner: {id: number}; subscriptions: {status: string}[]}) => {
-        const activeSubscription = account?.subscriptions?.find(
-          (sub) => sub.status === 'active',
+        return (
+          account.owner?.id === viewer.id &&
+          account.subscriptions?.some(isRunningPlan)
         )
-
-        return account.owner?.id === viewer.id && activeSubscription
       },
     )
 
-  const giftExpiration = account?.subscriptions?.[0]?.current_period_end
+  const subscription = account?.subscriptions?.find(isRunningPlan)
+  const giftExpiration = subscription?.current_period_end
   const isGiftExpired = isPast(new Date(giftExpiration))
-  const isGiftMembership =
-    account?.subscriptions?.[0]?.type === 'gift' &&
-    (account?.subscriptions?.[0]?.status === 'active' ||
-      account?.subscriptions?.[0]?.status === 'past_due' ||
-      account?.subscriptions?.[0]?.status === 'trialing') &&
-    !isGiftExpired
+  const isGiftMembership = subscription?.type === 'gift' && !isGiftExpired
 
   const isTeamMember = isActiveAccountMember && !isAccountOwner
   const hasStripeAccount = Boolean(account?.stripe_customer_id)
@@ -67,7 +61,7 @@ export const useAccount = () => {
     'canceled',
     'incomplete_expired',
     'unpaid',
-  ].includes(account?.subscriptions?.[0]?.status)
+  ].includes(subscription?.status)
 
   console.debug()
   console.debug('useAccount', {
