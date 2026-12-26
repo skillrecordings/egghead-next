@@ -5,9 +5,14 @@ import Unsubscribed, {getServerSideProps} from '@/pages/unsubscribed'
 
 // "You've been unsubscribed" has to be true. Nobody should have to find out from the next mail.
 const mockIdentify = jest.fn()
-let mockViewer: {opted_out: boolean} | undefined
+let mockViewer: {opted_out: boolean; contact_id?: string} | undefined
+let mockToken: string | undefined
 let mockViewerLoading: boolean
-let mockVisitor: {subscriber?: {id: string}; loadingSubscriber: boolean}
+let mockVisitor: {
+  subscriber?: {id: string; email?: string}
+  linkId?: string
+  loadingSubscriber: boolean
+}
 
 jest.mock('@/hooks/use-cio', () => ({
   __esModule: true,
@@ -15,7 +20,11 @@ jest.mock('@/hooks/use-cio', () => ({
   cioIdentify: (...args: unknown[]) => mockIdentify(...args),
 }))
 jest.mock('@/context/viewer-context', () => ({
-  useViewer: () => ({viewer: mockViewer, loading: mockViewerLoading}),
+  useViewer: () => ({
+    viewer: mockViewer,
+    loading: mockViewerLoading,
+    authToken: mockToken,
+  }),
 }))
 jest.mock('@/lib/logging', () => ({withSSRLogging: (run: unknown) => run}))
 jest.mock('@/utils/honeycomb-tracer', () => () => ({}))
@@ -30,6 +39,7 @@ let answers: {save: (value: unknown) => void; fail: (error: Error) => void}[]
 
 beforeEach(() => {
   mockViewer = undefined
+  mockToken = undefined
   mockViewerLoading = false
   mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
   answers = []
@@ -267,6 +277,215 @@ test.each(['trazf', 'constructor', '../x'])(
   },
 )
 
+// Somebody signed in can open a link from a mail to another of their addresses.
+describe('a link for another person than the one signed in', () => {
+  const LEFT = {unsubscribed_from_genai: true}
+  const linkSaved = {data: {id: 'link-id'}}
+  const signedIn = {id: 'someone-id', email: 'someone@example.com'}
+  beforeEach(() => {
+    mockToken = 'token'
+    mockViewer = {opted_out: false, contact_id: 'someone-id'}
+    mockVisitor = {
+      subscriber: signedIn,
+      linkId: 'link-id',
+      loadingSubscriber: false,
+    }
+  })
+
+  test('says so only once it is saved for both', async () => {
+    render(<Unsubscribed from="all" />)
+    // The one signed in comes first.
+    expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
+    await answer(0)
+    expect(heading()).toBeUndefined()
+    await answer(1, linkSaved)
+
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls).toEqual([
+      EVERYTHING,
+      ['link-id', {unsubscribed: true}],
+    ])
+  })
+
+  test.each([
+    {failed: 0, left: 'someone-id'},
+    {failed: 1, left: 'link-id'},
+  ])('tries again only for $left', async ({failed, left}) => {
+    render(<Unsubscribed from="genai" />)
+    await (failed === 0 ? fail(0) : answer(0))
+    await (failed === 1 ? fail(1) : answer(1, linkSaved))
+    expect(heading()).toBe(TRY_AGAIN)
+
+    fireEvent.click(button('Try again')!)
+    expect(mockIdentify.mock.calls.slice(2)).toEqual([[left, LEFT]])
+    await answer(2, {data: {id: left}})
+    expect(heading()).toMatch(/You won't get our newsletters/)
+  })
+
+  test('puts back only what the one signed in had', async () => {
+    render(<Unsubscribed from="genai" />)
+    await answer(0, {data: {id: 'someone-id', newsletter_topics: ['topic_5']}})
+    await answer(1, linkSaved)
+    fireEvent.click(button('get them again')!)
+    await answer(2)
+
+    expect(heading()).toMatch(/You'll get our newsletters/)
+    expect(mockIdentify.mock.calls.slice(2)).toEqual([
+      [
+        'someone-id',
+        {unsubscribed_from_genai: false, newsletter_topics: ['topic_5']},
+      ],
+    ])
+  })
+
+  test('still has a way back when the other one needed a second try', async () => {
+    render(<Unsubscribed from="genai" />)
+    await answer(0, {data: {id: 'someone-id', newsletter_topics: ['topic_5']}})
+    await fail(1)
+    fireEvent.click(button('Try again')!)
+    await answer(2, linkSaved)
+    expect(button('get them again')).toBeTruthy()
+  })
+
+  test('does so for the button too', async () => {
+    render(<Unsubscribed from="trazf" />)
+    fireEvent.click(button()!)
+    await answer(0)
+    await answer(1, linkSaved)
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls.map(([id]) => id)).toEqual([
+      'someone-id',
+      'link-id',
+    ])
+  })
+
+  test('works for the link when the one signed in has opted out before', async () => {
+    mockViewer = {opted_out: true}
+    mockVisitor = {linkId: 'link-id', loadingSubscriber: false}
+    render(<Unsubscribed from="all" />)
+    await answer(0, linkSaved)
+
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls).toEqual([['link-id', {unsubscribed: true}]])
+  })
+
+  test('asks once when both are the same', async () => {
+    mockVisitor = {...mockVisitor, linkId: 'someone-id'}
+    render(<Unsubscribed from="genai" />)
+    await fail(0)
+    expect(heading()).toBe(TRY_AGAIN)
+    expect(mockIdentify).toHaveBeenCalledTimes(1)
+    fireEvent.click(button('Try again')!)
+    await answer(1)
+    expect(heading()).toMatch(/You won't get our newsletters/)
+    expect(mockIdentify).toHaveBeenCalledTimes(2)
+  })
+
+  test('waits until it knows who is signed in', async () => {
+    mockVisitor = {linkId: 'link-id', loadingSubscriber: true}
+    const {rerender} = render(<Unsubscribed from="all" />)
+    expect(mockIdentify).not.toHaveBeenCalled()
+    expect(heading()).toBeUndefined()
+
+    mockVisitor = {
+      subscriber: signedIn,
+      linkId: 'link-id',
+      loadingSubscriber: false,
+    }
+    rerender(<Unsubscribed from="all" />)
+    await answer(0)
+    await answer(1, linkSaved)
+    expect(heading()).toBe(ALL)
+  })
+
+  // Then /api/cio-subscriber answers with nothing, or with the id in the
+  // cookie. That's the one in the link.
+  describe.each([undefined, {id: 'link-id'}])(
+    'when the lookup of the one signed in failed: %j',
+    (subscriber) => {
+      beforeEach(() => (mockVisitor = {...mockVisitor, subscriber}))
+
+      test('takes the id from their account', async () => {
+        render(<Unsubscribed from="all" />)
+        await answer(0)
+        expect(heading()).toBeUndefined()
+        await answer(1, linkSaved)
+
+        expect(heading()).toBe(ALL)
+        expect(mockIdentify.mock.calls.map(([id]) => id)).toEqual([
+          'someone-id',
+          'link-id',
+        ])
+      })
+
+      test.each([
+        ['their account has no id', {opted_out: false}],
+        ['we could not load their account', undefined],
+      ])('never says it worked when %s', async (_, viewer) => {
+        mockViewer = viewer
+        const {rerender} = render(<Unsubscribed from="all" />)
+        // The address in the link has still asked us to stop.
+        await answer(0, linkSaved)
+        expect(heading()).toBe(NOBODY)
+        expect(mockIdentify.mock.calls).toEqual([
+          ['link-id', {unsubscribed: true}],
+        ])
+
+        mockVisitor = {...mockVisitor, subscriber: signedIn}
+        rerender(<Unsubscribed from="all" />)
+        await answer(1)
+        expect(heading()).toBe(ALL)
+        expect(mockIdentify.mock.calls.slice(1)).toEqual([EVERYTHING])
+      })
+
+      test.each(['trazf', 'onboarding'])(
+        'still has the button when we could not load their account: %s',
+        async (from) => {
+          mockViewer = undefined
+          render(<Unsubscribed from={from} />)
+          // Leaving a list we know comes before the question.
+          const before = mockIdentify.mock.calls.length
+          if (before > 0) await answer(0, linkSaved)
+          expect(heading()).toBe(ASK)
+          fireEvent.click(button()!)
+          expect(mockIdentify.mock.calls.slice(before)).toEqual([
+            ['link-id', {unsubscribed: true}],
+          ])
+          await answer(before, linkSaved)
+          // Their own address may still get our mails.
+          expect(heading()).toBe(NOBODY)
+          expect(button()).toBeNull()
+        },
+      )
+
+      test('does not use an id that cannot be one', async () => {
+        mockViewer = {opted_out: false, contact_id: 'two ids'}
+        render(<Unsubscribed from="all" />)
+        await answer(0, linkSaved)
+        expect(heading()).toBe(NOBODY)
+        expect(mockIdentify.mock.calls.map(([id]) => id)).toEqual(['link-id'])
+      })
+
+      test('waits for their account', () => {
+        mockViewer = undefined
+        mockViewerLoading = true
+        render(<Unsubscribed from="all" />)
+        expect(heading()).toBeUndefined()
+        expect(mockIdentify).not.toHaveBeenCalled()
+      })
+    },
+  )
+})
+
+// Another mail link in another tab changes the cookie, and that's about somebody else.
+test('signed out, only the one in the link counts', async () => {
+  mockVisitor = {...mockVisitor, linkId: 'link-id'}
+  render(<Unsubscribed from="all" />)
+  await answer(0, {data: {id: 'link-id'}})
+  expect(heading()).toBe(ALL)
+  expect(mockIdentify.mock.calls).toEqual([['link-id', {unsubscribed: true}]])
+})
+
 describe('a visitor we do not know', () => {
   beforeEach(() => (mockVisitor = {loadingSubscriber: false}))
 
@@ -336,6 +555,49 @@ describe('when an answer never comes', () => {
     await wait(15_000)
     expect(heading()).toBe(TRY_AGAIN)
     expect(button()!.disabled).toBe(false)
+  })
+
+  test('saves the one in the link also when the other hangs', async () => {
+    mockViewer = {opted_out: false, contact_id: 'someone-id'}
+    mockVisitor = {linkId: 'link-id', loadingSubscriber: false}
+    render(<Unsubscribed from="genai" />)
+    await wait(5000)
+    expect(mockIdentify.mock.calls.map(([id]) => id)).toEqual([
+      'someone-id',
+      'link-id',
+    ])
+    await answer(1, {data: {id: 'link-id'}})
+    expect(heading()).toBeUndefined()
+    await wait(10_000)
+    expect(heading()).toBe(TRY_AGAIN)
+
+    fireEvent.click(button('Try again')!)
+    await answer(2)
+    expect(heading()).toMatch(/You won't get our newsletters/)
+    expect(mockIdentify).toHaveBeenCalledTimes(3)
+  })
+
+  test('does not say it failed when the account comes late', async () => {
+    mockVisitor = {linkId: 'link-id', loadingSubscriber: true}
+    const {rerender} = render(<Unsubscribed from="genai" />)
+    await wait(15_000)
+    await answer(0, {data: {id: 'link-id'}})
+    expect(heading()).toMatch(/You won't get our newsletters/)
+
+    mockViewer = {opted_out: false, contact_id: 'someone-id'}
+    rerender(<Unsubscribed from="genai" />)
+    expect(heading()).toBeUndefined()
+    await answer(1)
+    expect(heading()).toMatch(/You won't get our newsletters/)
+  })
+
+  test('goes on with the link when it takes long to see who is signed in', async () => {
+    mockVisitor = {linkId: 'link-id', loadingSubscriber: true}
+    render(<Unsubscribed from="all" />)
+    await wait(15_000)
+    expect(mockIdentify.mock.calls).toEqual([['link-id', {unsubscribed: true}]])
+    await answer(0, {data: {id: 'link-id'}})
+    expect(heading()).toBe(ALL)
   })
 
   test.each(['visitor', 'account'])('does not wait for the %s', async (who) => {

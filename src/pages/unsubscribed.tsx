@@ -7,12 +7,15 @@ import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import useCio, {cioIdentify} from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
 import {isEverything, unsubscribeList} from '@/lib/unsubscribe-lists'
+import {isValidCioId} from '@/utils/parse-server-cookie'
 import Link from 'next/link'
 
 const tracer = getTracer('lesson-page')
 
 // Then we say that it didn't work. A late answer still replaces that.
 const LONGEST_WAIT_MS = 15_000
+// Then we ask for the next person too.
+const WAIT_FOR_ONE_MS = 5_000
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
   async function ({req, res, query}) {
@@ -30,42 +33,66 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
 )
 
 type Choice = {
-  subscriberId: string
+  people: string
   state: 'saving' | 'saved' | 'failed'
-  attempt: number
+  /** Not the first try for these people. */
+  again: boolean
   /** What this visit switched off. Only somebody signed in hears it. */
   topics?: string[]
 }
 
-function useChoice(subscriberId?: string) {
+/** Saves one choice for everybody in `ids`. It's `saved` once it is for all of them. */
+function useChoice(ids: string[]) {
+  const people = ids.join(' ')
   const [choice, setChoice] = React.useState<Choice>()
   const attempt = React.useRef(0)
+  const tried = React.useRef('')
+  // With the topics we heard, so that another try asks only for the rest.
+  const saved = React.useRef(new Map<string, string[] | undefined>())
 
   const save = React.useCallback(
-    (attributes: Record<string, unknown>) => {
-      if (!subscriberId) return
+    async (attributes: Record<string, unknown>) => {
+      if (!people) return
+      const everybody = people.split(' ')
       const mine = ++attempt.current
-      const settle = (state: Choice['state'], topics?: string[]) => {
-        if (mine === attempt.current)
-          setChoice({subscriberId, state, attempt: mine, topics})
+      const again = tried.current === people
+      tried.current = people
+      const settle = (state: Choice['state']) => {
+        if (mine !== attempt.current) return
+        const topics = everybody.flatMap((id) => saved.current.get(id) ?? [])
+        setChoice({people, state, again, topics})
       }
       settle('saving')
       const timer = setTimeout(() => settle('failed'), LONGEST_WAIT_MS)
-      cioIdentify(subscriberId, attributes)
-        .then(
-          (response) =>
-            response?.data?.id
-              ? settle('saved', response.data.newsletter_topics)
-              : settle('failed'),
-          () => settle('failed'),
+      // The one signed in comes first. Their link can be to the same profile,
+      // and after that we couldn't tell any more what they had.
+      const answers: Promise<void>[] = []
+      for (const id of everybody) {
+        if (saved.current.has(id)) continue
+        const answer = cioIdentify(id, attributes).then(
+          (response) => {
+            if (!response?.data?.id) return
+            saved.current.set(id, response.data.newsletter_topics)
+          },
+          () => undefined,
         )
-        .finally(() => clearTimeout(timer))
+        answers.push(answer)
+        await Promise.race([
+          answer,
+          new Promise((resolve) => setTimeout(resolve, WAIT_FOR_ONE_MS)),
+        ])
+      }
+      await Promise.all(answers)
+      clearTimeout(timer)
+      settle(
+        everybody.every((id) => saved.current.has(id)) ? 'saved' : 'failed',
+      )
     },
-    [subscriberId],
+    [people],
   )
 
   // An answer about one person says nothing about the next.
-  const current = choice?.subscriberId === subscriberId ? choice : undefined
+  const current = choice?.people === people ? choice : undefined
   return [current, save] as const
 }
 
@@ -89,17 +116,36 @@ const Button: React.FunctionComponent<
 )
 
 const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
-  const {subscriber, loadingSubscriber} = useCio()
-  const {viewer, loading: loadingViewer} = useViewer()
-  const subscriberId = subscriber?.id
+  const {subscriber, linkId, loadingSubscriber} = useCio()
+  const {viewer, authToken, loading: loadingViewer} = useViewer()
+  const [waitedLongEnough, setWaitedLongEnough] = React.useState(false)
   const everything = isEverything(from)
   const list = unsubscribeList(from)
   const field = everything ? 'unsubscribed' : list?.field
 
-  const [fromLink, leaveFromLink] = useChoice(subscriberId)
-  const [fromButton, leaveFromButton] = useChoice(subscriberId)
-  const [back, putBack] = useChoice(subscriberId)
-  const [waitedLongEnough, setWaitedLongEnough] = React.useState(false)
+  // Only somebody's own record has their email. Without it, it's just the id in
+  // the cookie. That can be the one in the link, also for somebody signed in.
+  const ownId = [subscriber?.email && subscriber.id, viewer?.contact_id].find(
+    isValidCioId,
+  )
+  const leftBefore = Boolean(viewer?.opted_out)
+  const signedIn = Boolean(viewer || authToken || loadingViewer || ownId)
+  // The cookie changes with every mail link, so the one in this link comes first.
+  const visitorId = signedIn ? !leftBefore && ownId : linkId ?? subscriber?.id
+  // Then we never say that it worked.
+  const accountMissing = signedIn && !leftBefore && !ownId
+
+  // Somebody signed in can open a link from a mail to another of their addresses.
+  const loading = loadingSubscriber || (loadingViewer && !ownId)
+  const first: string[] = visitorId ? [visitorId] : []
+  const people =
+    loading && !waitedLongEnough
+      ? []
+      : [...new Set([...first, ...(linkId ? [linkId] : [])])]
+
+  const [fromLink, leaveFromLink] = useChoice(people)
+  const [fromButton, leaveFromButton] = useChoice(people)
+  const [back, putBack] = useChoice(first)
 
   React.useEffect(() => {
     const timer = setTimeout(() => setWaitedLongEnough(true), LONGEST_WAIT_MS)
@@ -112,22 +158,10 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
     if (field) leaveFromLink({[field]: true})
   }, [field, leaveFromLink])
 
-  if (
-    fromButton?.state === 'saved' ||
-    (everything && fromLink?.state === 'saved')
-  ) {
-    return (
-      <EmailConfirmation>
-        <h1>You've been unsubscribed from all emails.</h1>
-        <p>
-          If this was a mistake, or you need additional support, please email{' '}
-          <Support /> and we will do everything we can to get it sorted.
-        </p>
-      </EmailConfirmation>
-    )
-  }
-
-  if (!subscriberId) {
+  // The link's own address can still be saved, and here that takes a click.
+  const asks = !everything && (list?.leaves ?? 'ask') === 'ask'
+  const cannotSay = accountMissing && (!asks || fromButton?.state === 'saved')
+  if (people.length === 0 || cannotSay) {
     // The account may still say that they opted out before.
     if ((loadingSubscriber || loadingViewer) && !waitedLongEnough) {
       return <EmailConfirmation>{null}</EmailConfirmation>
@@ -155,8 +189,23 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
   }
 
   if (
+    fromButton?.state === 'saved' ||
+    (everything && fromLink?.state === 'saved')
+  ) {
+    return (
+      <EmailConfirmation>
+        <h1>You've been unsubscribed from all emails.</h1>
+        <p>
+          If this was a mistake, or you need additional support, please email{' '}
+          <Support /> and we will do everything we can to get it sorted.
+        </p>
+      </EmailConfirmation>
+    )
+  }
+
+  if (
     field &&
-    (!fromLink || (fromLink.state === 'saving' && fromLink.attempt === 1))
+    (!fromLink || (fromLink.state === 'saving' && !fromLink.again))
   ) {
     return <EmailConfirmation>{null}</EmailConfirmation>
   }

@@ -3,6 +3,10 @@ import axios from 'axios'
 import queryString from 'query-string'
 import {get, isEmpty} from 'lodash'
 import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
+import {
+  keepUnsubscribeLink,
+  keptUnsubscribeLink,
+} from '@/utils/cio/unsubscribe-link'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
 export const cioIdentify = async (id: string, options?: any) => {
@@ -21,6 +25,8 @@ export type CIOSubscriber = {
 
 export const CioContext = React.createContext<{
   subscriber?: CIOSubscriber
+  /** From the link that opened our unsubscribe page. `subscriber` can be somebody else. */
+  linkId?: string
   loadingSubscriber: boolean
   cioIdentify: (id: string, options?: any) => void
 }>({loadingSubscriber: true, cioIdentify})
@@ -29,25 +35,27 @@ export const CioProvider: React.FunctionComponent<
   React.PropsWithChildren<unknown>
 > = ({children}) => {
   const [subscriber, setSubscriber] = React.useState<CIOSubscriber>()
+  const [linkId, setLinkId] = React.useState<string>()
   const [loadingSubscriber, setLoadingSubscriber] = React.useState(true)
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const queryParams = queryString.parse(window.location.search)
-      const cioSubscriberId = get(queryParams, CIO_IDENTIFIER_KEY)
+      // An address can have it twice.
+      const [cioSubscriberId] = [get(queryParams, CIO_IDENTIFIER_KEY)].flat()
       if (cioSubscriberId) delete queryParams[CIO_IDENTIFIER_KEY]
 
       const updatedParamns = queryString.stringify(queryParams)
+      const address =
+        window.location.pathname + (updatedParamns ? `?${updatedParamns}` : '')
 
       if (!isEmpty(cioSubscriberId)) {
         saveCioIdFromLink(cioSubscriberId as string)
+        setLinkId(keepUnsubscribeLink(address, cioSubscriberId))
         setTimeout(() => {
-          window.history.replaceState(
-            null,
-            document.title,
-            window.location.pathname +
-              `${updatedParamns ? `?${updatedParamns}` : ''}`,
-          )
+          window.history.replaceState(null, document.title, address)
         }, 250)
+      } else {
+        setLinkId(keptUnsubscribeLink(address))
       }
     }
 
@@ -65,6 +73,7 @@ export const CioProvider: React.FunctionComponent<
     <CioContext.Provider
       value={{
         subscriber,
+        linkId,
         loadingSubscriber,
         cioIdentify: React.useCallback(cioIdentify, []),
       }}
