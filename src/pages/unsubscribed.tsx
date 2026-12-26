@@ -8,6 +8,7 @@ import useCio, {cioIdentify} from '@/hooks/use-cio'
 import useUnsubscribeLink from '@/hooks/use-unsubscribe-link'
 import {useViewer} from '@/context/viewer-context'
 import {isEverything, unsubscribeList} from '@/lib/unsubscribe-lists'
+import {keepTakenBack, takenBackBy} from '@/utils/cio/unsubscribe-link'
 import {isValidCioId} from '@/utils/parse-server-cookie'
 import Link from 'next/link'
 
@@ -133,9 +134,10 @@ const Button: React.FunctionComponent<
 
 const Unsubscribe: React.FunctionComponent<{
   from: string
+  address: string
   /** From the link. `subscriber` can be somebody else. */
   linkId: string | null | undefined
-}> = ({from, linkId}) => {
+}> = ({from, address, linkId}) => {
   const {subscriber, loadingSubscriber} = useCio()
   const {viewer, authToken, loading: loadingViewer} = useViewer()
   const [waitedLongEnough, setWaitedLongEnough] = React.useState(false)
@@ -172,6 +174,9 @@ const Unsubscribe: React.FunctionComponent<{
   const [fromLink, leaveFromLink] = useChoice(people)
   const [fromButton, leaveFromButton] = useChoice(people)
   const [back, putBack] = useChoice(first)
+  // They've said here that they want them. Only another opened link counts then.
+  const [takenBack] = React.useState(() => takenBackBy(address))
+  const wantsThem = people.some((id) => id === takenBack)
 
   React.useEffect(() => {
     const timer = setTimeout(() => setWaitedLongEnough(true), LONGEST_WAIT_MS)
@@ -181,8 +186,13 @@ const Unsubscribe: React.FunctionComponent<{
   // Opening the link is enough to leave a list we know. Mail scanners open
   // links too, so everything else needs the button.
   React.useEffect(() => {
-    if (field && !forNobody) leaveFromLink({[field]: true})
-  }, [field, forNobody, leaveFromLink])
+    if (field && !forNobody && !wantsThem) leaveFromLink({[field]: true})
+  }, [field, forNobody, wantsThem, leaveFromLink])
+
+  const isBack = back?.state === 'saved'
+  React.useEffect(() => {
+    if (isBack && visitorId) keepTakenBack(address, visitorId)
+  }, [isBack, visitorId, address])
 
   // The link's own address can still be saved, and here that takes a click.
   const asks = !everything && (list?.leaves ?? 'ask') === 'ask'
@@ -263,6 +273,15 @@ const Unsubscribe: React.FunctionComponent<{
     )
   }
 
+  if (isBack || wantsThem) {
+    return (
+      <EmailConfirmation>
+        <h1>You'll get our newsletters and announcements again.</h1>
+        <p>You can unsubscribe at any time.</p>
+      </EmailConfirmation>
+    )
+  }
+
   if (
     field &&
     !forNobody &&
@@ -304,15 +323,6 @@ const Unsubscribe: React.FunctionComponent<{
   }
 
   if (list && leaves === 'newsletters') {
-    if (back?.state === 'saved') {
-      return (
-        <EmailConfirmation>
-          <h1>You'll get our newsletters and announcements again.</h1>
-          <p>You can unsubscribe at any time.</p>
-        </EmailConfirmation>
-      )
-    }
-
     const topics = fromLink?.topics ?? []
     return (
       <EmailConfirmation>
@@ -386,7 +396,12 @@ const Unsubscribed: React.FunctionComponent<
   const link = useUnsubscribeLink()
   if (!link) return <EmailConfirmation>{null}</EmailConfirmation>
   return (
-    <Unsubscribe key={`${link.address} ${from}`} from={from} linkId={link.id} />
+    <Unsubscribe
+      key={`${link.address} ${from}`}
+      from={from}
+      address={link.address}
+      linkId={link.id}
+    />
   )
 }
 
