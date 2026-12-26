@@ -36,6 +36,15 @@ const open = async (search: string, path = '/unsubscribed') => {
   return screen.getByText(/ /).textContent
 }
 
+/** Opens a link, and returns what the address is after that. */
+const openLink = async (search: string, path?: string) => {
+  jest.useFakeTimers()
+  await open(search, path)
+  act(() => void jest.advanceTimersByTime(250))
+  jest.useRealTimers()
+  return window.location.search
+}
+
 beforeEach(() => {
   window.sessionStorage.clear()
   mockSaveId.mockReset()
@@ -60,30 +69,33 @@ test('takes the first of two', async () => {
 
 // The id leaves the address at once, so that nobody else gets to see it.
 describe('a reload', () => {
-  beforeEach(() => open('?from=genai&cio_id=link-id'))
+  let page: string
+  beforeEach(async () => {
+    page = await openLink('?from=genai&cio_id=link-id')
+  })
 
   test('of the same page still knows it', async () => {
-    expect(await open('?from=genai')).toBe('someone-id link-id')
-    expect(await open('?from=genai')).toBe('someone-id link-id')
+    expect(page).toMatch(/^\?from=genai&link=[a-z0-9]+$/)
+    expect(await open(page)).toBe('someone-id link-id')
+    expect(await openLink(page)).toBe(page)
+    expect(await open(page)).toBe('someone-id link-id')
   })
 
-  test('takes a newer link', async () => {
-    expect(await open('?from=genai&cio_id=newer')).toBe('someone-id newer')
-    expect(await open('?from=genai')).toBe('someone-id newer')
-  })
+  // Two people's links can be the same but for the id.
+  test.each(['?from=genai&cio_id=other', '?from=all&cio_id=other'])(
+    'knows the id of each link, going back from another one too: %s',
+    async (link) => {
+      const next = await openLink(link)
+      expect(await open(next)).toBe('someone-id other')
+      expect(await open(page)).toBe('someone-id link-id')
+      expect(await open(next)).toBe('someone-id other')
+    },
+  )
 
-  test('knows the id of each link, going back from another one too', async () => {
-    expect(await open('?from=all&cio_id=other')).toBe('someone-id other')
-    expect(await open('?from=genai')).toBe('someone-id link-id')
-    expect(await open('?from=all')).toBe('someone-id other')
-  })
-
-  test.each([
-    ['?from=all', '/unsubscribed'],
-    ['', '/unsubscribed'],
-    ['?from=genai', '/confirmed'],
-  ])('does not know it at another address: %s of %s', async (search, path) => {
-    expect(await open(search, path)).toBe('someone-id undefined')
+  test('does not know it at another address', async () => {
+    for (const search of ['?from=genai', '', page.replace('genai', 'all')])
+      expect(await open(search)).toBe('someone-id undefined')
+    expect(await open(page, '/confirmed')).toBe('someone-id undefined')
   })
 
   test('works without a place to keep it', async () => {
@@ -92,13 +104,14 @@ describe('a reload', () => {
       .mockImplementation(() => {
         throw new Error('denied')
       })
-    expect(await open('?from=genai')).toBe('someone-id undefined')
+    expect(await open(page)).toBe('someone-id undefined')
     get.mockRestore()
   })
 })
 
 test('passes the id on only to the unsubscribe page', async () => {
   expect(await open('?cio_id=link-id', '/pricing')).toBe('someone-id undefined')
+  expect(await openLink('?a=1&cio_id=link-id', '/pricing')).toBe('?a=1')
   expect(mockSaveId).toHaveBeenCalledWith('link-id')
   expect(window.sessionStorage).toHaveLength(0)
 })

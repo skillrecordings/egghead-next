@@ -102,7 +102,8 @@ export async function POST(req: NextRequest) {
     const all = await everyone.limit('all')
     if (!all.success) return reject(429, 'rate_limit_all')
   } catch {
-    // Take the signup anyway. Rails has its own limit per email.
+    // Take the signup anyway. Nothing else limits them then, because Rails
+    // doesn't count what our own servers ask.
     logEvent('warn', 'cio_interest.rate_limit_unavailable', {})
   }
 
