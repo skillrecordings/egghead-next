@@ -324,7 +324,6 @@ export function withStaticPropsLogging<
     const paramStr = Object.entries(params)
       .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`)
       .join('&')
-    const loggedParams = addressForLog(paramStr)
 
     try {
       const result = await gsp(context)
@@ -333,7 +332,7 @@ export function withStaticPropsLogging<
       try {
         const log = {
           event: 'static_props.render',
-          params: loggedParams,
+          params: addressForLog(paramStr),
           duration_ms: durationMs,
           ok: true,
           is_not_found: 'notFound' in result && !!(result as any).notFound,
@@ -351,7 +350,7 @@ export function withStaticPropsLogging<
       try {
         const log = {
           event: 'static_props.render',
-          params: loggedParams,
+          params: addressForLog(paramStr),
           duration_ms: durationMs,
           ok: false,
           error: errorForLog(err),
