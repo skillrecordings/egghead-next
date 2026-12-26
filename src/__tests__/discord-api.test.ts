@@ -4,26 +4,40 @@ import type {AddressInfo} from 'net'
 const mockLogin = jest.fn()
 const mockAddRole = jest.fn()
 const mockSay = jest.fn()
+const mockDestroy = jest.fn()
+const mockLogEvent = jest.fn()
+let mockReady = true
+// Roles and channels come after logging in, just before `ready`.
 jest.mock('discord.js', () => ({
-  Client: class {
-    login = (token: string) => {
+  Client: class extends require('events') {
+    arrived = false
+    login = async (token: string) => {
       mockAsked.push('our bot')
-      return mockLogin(token)
+      await mockLogin(token)
+      setTimeout(() => {
+        this.arrived = mockReady
+        if (mockReady) (this as any).emit('ready')
+      }, 50)
     }
-    guilds = {
-      cache: {
-        get: () => ({
-          members: {
-            fetch: async (id: string) => ({
-              id,
-              roles: {add: mockAddRole, remove: jest.fn()},
-            }),
-          },
-        }),
+    destroy = mockDestroy
+    member = async (id: string) => ({
+      id,
+      roles: {
+        add: async (role: string) => {
+          if (!this.arrived) throw new TypeError('INVALID_TYPE')
+          return mockAddRole(role)
+        },
+        remove: jest.fn(),
       },
+    })
+    guilds = {cache: {get: () => ({members: {fetch: this.member}})}}
+    channels = {
+      cache: {get: () => (this.arrived ? {send: mockSay} : undefined)},
     }
-    channels = {cache: {get: () => ({send: mockSay})}}
   },
+}))
+jest.mock('@/utils/structured-log', () => ({
+  logEvent: (...args: unknown[]) => mockLogEvent(...args),
 }))
 jest.mock('@/lib/logging', () => ({
   withPagesApiLogging: (handler: unknown) => handler,
@@ -60,6 +74,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockAsked = []
   refuse = undefined
+  mockReady = true
 })
 
 async function connect(body: unknown = {code: 'a-code'}, signedIn = true) {
@@ -92,6 +107,8 @@ test('a member who is signed in', async () => {
   ])
   expect(mockAddRole).toHaveBeenCalledWith('members')
   expect(mockSay).toHaveBeenCalledTimes(1)
+  expect(mockDestroy).toHaveBeenCalledTimes(1)
+  expect(mockLogEvent).not.toHaveBeenCalled()
 })
 
 test.each<[string, unknown, boolean]>([
@@ -115,4 +132,49 @@ test('a code Discord refuses: our bot stays out of it', async () => {
   refuse = '/oauth2/token'
   expect((await connect()).status).toBe(500)
   expect(mockAsked).not.toContain('our bot')
+})
+
+test('a greeting that fails: they are connected all the same', async () => {
+  mockSay.mockRejectedValueOnce(new Error('Missing Access'))
+  expect((await connect()).status).toBe(200)
+  expect(mockAddRole).toHaveBeenCalledWith('members')
+  expect(mockLogEvent.mock.calls).toEqual([
+    ['warn', 'discord.greeting_failed', {error: 'Missing Access'}],
+  ])
+  expect(mockDestroy).toHaveBeenCalledTimes(1)
+})
+
+test('a bot that never gets ready', async () => {
+  mockReady = false
+  const later = global.setTimeout
+  const timer = jest
+    .spyOn(global, 'setTimeout')
+    .mockImplementation(((run: () => void, ms?: number) =>
+      later(run, ms === 20_000 ? 100 : ms)) as typeof setTimeout)
+  const {status} = await connect()
+  timer.mockRestore()
+
+  expect(status).toBe(500)
+  expect(mockLogEvent.mock.calls).toEqual([
+    [
+      'error',
+      'discord.connect_failed',
+      {step: 'bot', error: 'Our Discord bot was not ready in time'},
+    ],
+  ])
+  expect(mockDestroy).toHaveBeenCalledTimes(1)
+})
+
+test('a bot that is refused', async () => {
+  mockLogin.mockRejectedValueOnce(new Error('TOKEN_INVALID'))
+  expect((await connect()).status).toBe(500)
+  expect(mockDestroy).toHaveBeenCalledTimes(1)
+})
+
+test('keeps an answer that was no good out of the log', async () => {
+  refuse = '/oauth2/token'
+  await connect()
+  expect(mockLogEvent.mock.calls).toEqual([
+    ['error', 'discord.connect_failed', {step: 'discord code', status: 403}],
+  ])
 })

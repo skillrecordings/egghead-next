@@ -8,7 +8,7 @@ export async function reportCioApiError(error: any) {
     // Which call it was, not for whom.
     const path = error?.response?.config?.url
       ?.split('?')[0]
-      .replace(/(\/customers\/)[^/]+/, '$1[hidden]')
+      .replace(/((?:^|\/)customers\/)[^/]+/, '$1[hidden]')
 
     console.error(
       JSON.stringify({

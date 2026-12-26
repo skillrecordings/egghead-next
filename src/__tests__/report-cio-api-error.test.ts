@@ -6,6 +6,7 @@ test.each([
     'https://track.customer.io/api/v1/customers/[hidden]',
   ],
   ['/customers/SECRET/attributes?a=SECRET', '/customers/[hidden]/attributes'],
+  ['customers/SECRET', 'customers/[hidden]'],
   ['/customers?email=SECRET', '/customers'],
 ])('says which call failed, not for whom: %s', async (url, path) => {
   const log = jest.spyOn(console, 'error').mockImplementation(() => {})
