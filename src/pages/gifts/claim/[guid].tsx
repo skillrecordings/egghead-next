@@ -2,7 +2,7 @@ import * as React from 'react'
 import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {getTokenFromCookieHeaders} from '../../../utils/auth'
-import {getGift} from '../../../lib/gifts'
+import {getGift, type Gift} from '../../../lib/gifts'
 import Link from 'next/link'
 import Image from 'next/legacy/image'
 import axios from '@/utils/configured-axios'
@@ -11,13 +11,17 @@ import {useViewer} from '../../../context/viewer-context'
 import {logEvent} from '@/utils/structured-log'
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
-  async function ({req, query}) {
+  async function ({req, res, query}) {
     const {eggheadToken} = getTokenFromCookieHeaders(
       req.headers.cookie as string,
     )
     const {guid} = query
 
-    if (!eggheadToken) {
+    const answer = eggheadToken
+      ? await getGift(guid as string, eggheadToken)
+      : ({status: 'login'} as const)
+
+    if (answer.status === 'login') {
       return {
         props: {
           error: {
@@ -28,7 +32,28 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
       }
     }
 
-    const gift = await getGift(guid as string, eggheadToken)
+    if (answer.status === 'not-found') {
+      res.statusCode = 404
+      return {
+        props: {
+          error: {type: 'not-found', message: 'We can’t find this gift'},
+        },
+      }
+    }
+
+    if (answer.status === 'unavailable') {
+      res.statusCode = 503
+      return {
+        props: {
+          error: {
+            type: 'unavailable',
+            message: 'We couldn’t open your gift just now',
+          },
+        },
+      }
+    }
+
+    const {gift} = answer
 
     if (gift.claimed) {
       return {
@@ -47,7 +72,6 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
   },
 )
 
-type Gift = {claim_url: string; claimed: boolean; duration_months: number}
 type GiftClaimProps = {error?: {type: string; message: string}; gift?: Gift}
 type ClaimState =
   | {status: 'idle'}
@@ -141,6 +165,20 @@ const GiftClaim: React.FC<React.PropsWithChildren<GiftClaimProps>> = ({
               <p>
                 <Link href="/login">Click here</Link> to sign in. Once you are
                 signed in you will need to click your gift claim link again.
+              </p>
+            ) : null}
+            {error.type === 'not-found' ? (
+              <p>
+                Check that you have the whole link, or email{' '}
+                <a href="mailto:support@egghead.io">support@egghead.io</a> and
+                we'll sort it out.
+              </p>
+            ) : null}
+            {error.type === 'unavailable' ? (
+              <p>
+                Try again in a moment. If that doesn't help, email{' '}
+                <a href="mailto:support@egghead.io">support@egghead.io</a> and
+                we'll sort it out.
               </p>
             ) : null}
           </>
