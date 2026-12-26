@@ -2,6 +2,7 @@
 import * as React from 'react'
 import {act, cleanup, render, screen} from '@testing-library/react'
 import useCio, {CioProvider} from '@/hooks/use-cio'
+import useUnsubscribeLink from '@/hooks/use-unsubscribe-link'
 import {ONE_TIME_ADDRESS_SCRIPT} from '@/utils/one-time-address'
 
 const mockGet = jest.fn()
@@ -15,17 +16,22 @@ jest.mock('axios', () => {
   }
   return {__esModule: true, default: axios, ...axios}
 })
+const mockAddress = () => window.location.pathname + window.location.search
+jest.mock('next/router', () => ({useRouter: () => ({asPath: mockAddress()})}))
 jest.mock('@/utils/cio/save-cio-id-cookie', () => ({
   saveCioIdFromLink: (...args: unknown[]) => mockSaveId(...args),
 }))
 
 const Ids = () => {
-  const {subscriber, linkId} = useCio()
-  return <p>{`${subscriber?.id} ${linkId}`}</p>
+  const {subscriber} = useCio()
+  const link = useUnsubscribeLink()
+  return <p>{`${subscriber?.id} ${link?.id}`}</p>
 }
 
 const open = async (search: string, path = '/unsubscribed') => {
   cleanup()
+  // Another page load knows only what the tab keeps.
+  delete window.__unsubscribeLink
   window.history.replaceState(null, '', `${path}${search}`)
   // As the browser does, before anything else on the page.
   window.eval(ONE_TIME_ADDRESS_SCRIPT)
@@ -107,7 +113,6 @@ describe('a reload', () => {
       expect(await open(search)).toBe('someone-id undefined')
     // But that one had an id too.
     expect(await open(page.replace('genai', 'all'))).toBe('someone-id null')
-    expect(await open(page, '/confirmed')).toBe('someone-id undefined')
   })
 
   test('works without a place to keep it', async () => {
@@ -117,6 +122,8 @@ describe('a reload', () => {
         throw new Error('denied')
       })
     expect(await open(page)).toBe('someone-id null')
+    // Until then the page itself knows it.
+    expect(await open('?cio_id=link-id')).toBe('someone-id link-id')
     get.mockRestore()
   })
 })

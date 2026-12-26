@@ -19,6 +19,10 @@ jest.mock('@/hooks/use-cio', () => ({
   default: () => mockVisitor,
   cioIdentify: (...args: unknown[]) => mockIdentify(...args),
 }))
+jest.mock('@/hooks/use-unsubscribe-link', () => ({
+  __esModule: true,
+  default: () => ({address: '/unsubscribed', id: mockVisitor.linkId}),
+}))
 jest.mock('@/context/viewer-context', () => ({
   useViewer: () => ({
     viewer: mockViewer,
