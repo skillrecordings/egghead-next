@@ -176,20 +176,25 @@ async function fetchOrInviteDiscordMember(
 const discord = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === 'POST') {
     try {
-      const client = await getDiscordBotClient()
-      const {discordUser, discordToken} = await loadDiscordUser(req.body.code)
       const {eggheadToken} = getTokenFromCookieHeaders(
         req.headers.cookie as string,
       )
+      const code = req.body?.code
 
-      if (discordUser && eggheadToken) {
+      // Rails first, because the code works only once. Our bot last.
+      const eggheadUser: Viewer | undefined =
+        eggheadToken && code && typeof code === 'string'
+          ? await fetchEggheadUser(eggheadToken)
+          : undefined
+
+      if (eggheadUser?.id) {
+        const {discordUser, discordToken} = await loadDiscordUser(code)
+        const client = await getDiscordBotClient()
         const discordMember: GuildMember = await fetchOrInviteDiscordMember(
           client,
           discordUser,
           discordToken,
         )
-
-        const eggheadUser: Viewer = await fetchEggheadUser(eggheadToken)
 
         await updateDiscordRolesForEggheadUser({
           discordMember,

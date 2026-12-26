@@ -5,17 +5,17 @@
 export async function reportCioApiError(error: any) {
   try {
     const isAxiosError = !!error?.response
-    const cioId = isAxiosError
-      ? error.response?.config?.url?.split('/')?.pop()
-      : undefined
+    // Which call it was, not for whom.
+    const path = error?.response?.config?.url
+      ?.split('?')[0]
+      .replace(/(\/customers\/)[^/]+/, '$1[hidden]')
 
     console.error(
       JSON.stringify({
         event: 'cio_api_error',
         error_message: error?.message || 'unknown',
         error_status: error?.response?.status,
-        error_path: error?.response?.config?.url,
-        cio_id: cioId,
+        error_path: path,
         is_axios_error: isAxiosError,
       }),
     )

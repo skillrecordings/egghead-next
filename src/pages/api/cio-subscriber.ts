@@ -214,7 +214,6 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
       logEvent('debug', 'cio_subscriber_success', {
         request_id: requestId,
         has_subscriber: true,
-        cio_id: subscriber.id,
         duration_ms: Date.now() - startTime,
       })
       res.status(200).json(subscriber)
@@ -226,7 +225,6 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
         request_id: requestId,
         has_subscriber: false,
         id_only: true,
-        cio_id: cioId,
         duration_ms: Date.now() - startTime,
       })
       res.status(200).json({id: cioId})

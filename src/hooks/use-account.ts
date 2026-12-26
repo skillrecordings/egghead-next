@@ -70,13 +70,6 @@ export const useAccount = () => {
   )?.owner
   const hasStripeAccount = Boolean(account?.stripe_customer_id)
 
-  let isDisabled = [
-    'incomplete',
-    'canceled',
-    'incomplete_expired',
-    'unpaid',
-  ].includes(subscription?.status)
-
   console.debug()
   console.debug('useAccount', {
     account,
@@ -103,7 +96,6 @@ export const useAccount = () => {
     giftExpiration,
     isTeamMember,
     hasStripeAccount,
-    isDisabled,
     isInstructor,
     isLifetimeMember,
     instructorId: viewer?.instructor_id,
