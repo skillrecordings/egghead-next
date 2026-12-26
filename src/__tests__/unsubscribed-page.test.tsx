@@ -221,6 +221,8 @@ describe('a link in a newsletter', () => {
   // Nobody should lose them again by looking at the page once more.
   describe('after getting them again', () => {
     const AGAIN = "You'll get our newsletters and announcements again."
+    // After that the page only knows what they did here.
+    const ASKED = 'You asked for our newsletters and announcements again.'
     let unmount: () => void
     beforeEach(async () => {
       window.sessionStorage.clear()
@@ -244,7 +246,7 @@ describe('a link in a newsletter', () => {
       expect(heading()).toBeUndefined()
       mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
       rerender(<Unsubscribed from="genai" />)
-      expect(heading()).toBe(AGAIN)
+      expect(heading()).toBe(ASKED)
       expect(mockIdentify).not.toHaveBeenCalled()
     })
 
@@ -279,14 +281,14 @@ describe('a link in a newsletter', () => {
 
       test('a reload changes nothing', () => {
         render(<Unsubscribed from="genai" />)
-        expect(heading()).toBe(AGAIN)
+        expect(heading()).toBe(ASKED)
         expect(mockIdentify).not.toHaveBeenCalled()
       })
 
       test('promises nothing to somebody who has left everything since', async () => {
         signIn('someone-id', true)
         render(<Unsubscribed from="genai" />)
-        expect(heading()).not.toBe(AGAIN)
+        expect(heading()).not.toBe(ASKED)
         await answer(0)
         expect(heading()).toBe(NO_MORE)
       })
@@ -294,7 +296,7 @@ describe('a link in a newsletter', () => {
       test('is not for the next one signed in', async () => {
         signIn('next-id')
         render(<Unsubscribed from="genai" />)
-        expect(heading()).not.toBe(AGAIN)
+        expect(heading()).not.toBe(ASKED)
         expect(mockIdentify.mock.calls[0]).toEqual([
           'next-id',
           {unsubscribed_from_genai: true},
@@ -317,13 +319,13 @@ describe('a link in a newsletter', () => {
           expect(heading()).toBeUndefined()
           // Also when it takes very long.
           act(() => void jest.advanceTimersByTime(20_000))
-          expect(heading()).not.toBe(AGAIN)
+          expect(heading()).toBeUndefined()
           expect(mockIdentify).not.toHaveBeenCalled()
 
           // It's asked for twice, and once is enough.
           signIn('someone-id')
           rerender(<Unsubscribed from="genai" />)
-          expect(heading()).toBe(AGAIN)
+          expect(heading()).toBe(ASKED)
           expect(mockIdentify).not.toHaveBeenCalled()
         } finally {
           jest.useRealTimers()
