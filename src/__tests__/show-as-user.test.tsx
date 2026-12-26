@@ -21,7 +21,6 @@ jest.mock('@/utils/auth', () => ({
     getAuthToken: () => mockAuth.getAuthToken(),
     getLocalUser: () => null,
     isAuthenticated: () => true,
-    monitor: () => undefined,
     clearLocalStorage: () => Promise.resolve(),
   })),
 }))

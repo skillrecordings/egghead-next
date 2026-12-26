@@ -130,7 +130,6 @@ export default class Auth {
       this.handleAccessTokenAuthentication.bind(this)
     this.isAuthenticated = this.isAuthenticated.bind(this)
     this.refreshUser = this.refreshUser.bind(this)
-    this.monitor = this.monitor.bind(this)
   }
 
   becomeUser(email: any, accessToken: any) {
@@ -228,12 +227,6 @@ export default class Auth {
       saveCioIdCookie(null)
       resolve(this.clearLocalStorage())
     })
-  }
-
-  monitor(onInterval: {(): void; (...args: any[]): void}, delay = 2000) {
-    if (this.isAuthenticated()) {
-      return window.setInterval(onInterval, delay)
-    }
   }
 
   handleAccessTokenAuthentication(
