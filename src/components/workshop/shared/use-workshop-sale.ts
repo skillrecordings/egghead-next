@@ -11,8 +11,10 @@ export function useWorkshopSale(flag: string) {
 
   // Signed out, it's the public price, which came with the workshop.
   const asksForOffer = isSaleLive && Boolean(viewer)
-  const {data: offer, isLoading: isOfferLoading} =
+  const {data, isLoading: isOfferLoading} =
     trpc.featureFlag.workshopOffer.useQuery({flag}, {enabled: asksForOffer})
+  // It keeps the last answer when a sign-in ends.
+  const offer = asksForOffer ? data : undefined
 
   return {
     workshop: workshop ?? null,

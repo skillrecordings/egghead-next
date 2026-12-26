@@ -8,6 +8,8 @@ import {logEvent} from '@/utils/structured-log'
 const mockUser = jest.fn()
 const mockOrders = jest.fn()
 let mockShown: unknown
+let mockStatus = 'success'
+let mockViewer: unknown
 
 jest.mock('@/lib/users', () => ({
   loadCurrentUser: (...args: unknown[]) => mockUser(...args),
@@ -18,11 +20,14 @@ jest.mock('@/utils/stripe', () => ({
   },
 }))
 jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
+jest.mock('@/context/viewer-context', () => ({
+  useViewer: () => ({viewer: mockViewer}),
+}))
 jest.mock('@/app/_trpc/client', () => ({
   trpc: {
     stripe: {
       workshopTransactionsForCurrent: {
-        useQuery: () => ({data: mockShown, status: 'success'}),
+        useQuery: () => ({data: mockShown, status: mockStatus}),
       },
     },
   },
@@ -61,6 +66,8 @@ beforeEach(() => {
   })
   mockOrders.mockReset().mockResolvedValue(page([order('1')]))
   ;(logEvent as jest.Mock).mockReset()
+  mockStatus = 'success'
+  mockViewer = {is_verified: true}
 })
 
 test("lists the signed-in person's workshops, newest first", async () => {
@@ -192,4 +199,38 @@ test('every workshop links to its invoice', async () => {
   ).toEqual(['/workshop/invoice/ch_2', '/workshop/invoice/ch_1'])
   expect(document.body.textContent).toContain('Workshop 1')
   expect(document.body.textContent).toContain('$250.00')
+})
+
+describe('nothing to list', () => {
+  beforeEach(() => (mockShown = []))
+
+  test('says how to see them, when the address is not confirmed', () => {
+    mockViewer = {is_verified: false}
+    render(<WorkshopTransactions headingAs="h3" />)
+    expect(document.body.textContent).toBe(
+      'Bought a workshop? Sign in with an email link to see it here.',
+    )
+    expect(
+      screen
+        .getByRole('link', {name: 'Sign in with an email link'})
+        .getAttribute('href'),
+    ).toBe('/login')
+  })
+
+  test.each([{is_verified: true}, {}, {is_verified: null}, null, undefined])(
+    'says nothing to anybody else: %j',
+    (viewer) => {
+      mockViewer = viewer
+      const {container} = render(<WorkshopTransactions />)
+      expect(container.innerHTML).toBe('')
+    },
+  )
+
+  test('waits for the answer', () => {
+    mockViewer = {is_verified: false}
+    mockStatus = 'loading'
+    mockShown = undefined
+    const {container} = render(<WorkshopTransactions />)
+    expect(container.innerHTML).toBe('')
+  })
 })
