@@ -5,6 +5,7 @@ import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import useCio, {cioIdentify} from '@/hooks/use-cio'
+import useUnsubscribeLink from '@/hooks/use-unsubscribe-link'
 import {useViewer} from '@/context/viewer-context'
 import {isEverything, unsubscribeList} from '@/lib/unsubscribe-lists'
 import {isValidCioId} from '@/utils/parse-server-cookie'
@@ -130,8 +131,12 @@ const Button: React.FunctionComponent<
   </button>
 )
 
-const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
-  const {subscriber, linkId, loadingSubscriber} = useCio()
+const Unsubscribe: React.FunctionComponent<{
+  from: string
+  /** From the link. `subscriber` can be somebody else. */
+  linkId: string | null | undefined
+}> = ({from, linkId}) => {
+  const {subscriber, loadingSubscriber} = useCio()
   const {viewer, authToken, loading: loadingViewer} = useViewer()
   const [waitedLongEnough, setWaitedLongEnough] = React.useState(false)
   const everything = isEverything(from)
@@ -377,6 +382,12 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
 // Another link starts from the beginning.
 const Unsubscribed: React.FunctionComponent<
   React.PropsWithChildren<{from: string}>
-> = ({from}) => <Unsubscribe key={from} from={from} />
+> = ({from}) => {
+  const link = useUnsubscribeLink()
+  if (!link) return <EmailConfirmation>{null}</EmailConfirmation>
+  return (
+    <Unsubscribe key={`${link.address} ${from}`} from={from} linkId={link.id} />
+  )
+}
 
 export default Unsubscribed

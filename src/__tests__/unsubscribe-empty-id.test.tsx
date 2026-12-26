@@ -17,6 +17,8 @@ jest.mock('axios', () => {
   }
   return {__esModule: true, default: axios, ...axios}
 })
+const mockAddress = () => window.location.pathname + window.location.search
+jest.mock('next/router', () => ({useRouter: () => ({asPath: mockAddress()})}))
 jest.mock('@/context/viewer-context', () => ({
   useViewer: () => ({viewer: mockViewer, loading: false}),
 }))
@@ -74,6 +76,45 @@ describe.each([
     mockViewer = viewer
   })
   afterEach(() => jest.restoreAllMocks())
+
+  // The provider is above every page, and starts once.
+  const App = ({page}: {page: boolean}) => (
+    <CioProvider>{page && <Unsubscribed from="genai" />}</CioProvider>
+  )
+  const show = (page: boolean) =>
+    act(async () => app.rerender(<App page={page} />))
+  let app: ReturnType<typeof render>
+
+  test.each([
+    ['', []],
+    ['other', [['/api/cio/identify/other', {unsubscribed_from_genai: true}]]],
+  ])('going back after a reload of another page: %p', async (id, writes) => {
+    const address = load(`/unsubscribed?from=genai&cio_id=${id}`)
+    await act(async () => {
+      app = render(<App page />)
+    })
+    const first = written()
+    expect(first.some(([url]) => id && url.endsWith(id))).toBe(Boolean(id))
+    app.unmount()
+    delete window.__unsubscribeLink
+
+    load('/courses')
+    await act(async () => {
+      app = render(<App page={false} />)
+    })
+    mockPost.mockClear()
+    window.history.replaceState(null, '', address)
+    await show(true)
+    const theirs = written().filter(([url]) => url.endsWith('/other'))
+    expect(theirs).toEqual(writes)
+    if (!id) {
+      expect(first).toEqual([])
+      expect(written()).toEqual([])
+      expect(screen.getByRole('heading').textContent).toBe(
+        "We couldn't unsubscribe you here.",
+      )
+    }
+  })
 
   test.each([
     ['in another browser', 'cio_id=other', () => sessionStorage.clear()],

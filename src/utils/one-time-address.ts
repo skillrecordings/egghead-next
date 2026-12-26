@@ -72,10 +72,9 @@ export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
       others.push('link=' + Math.random().toString(36).slice(2, 10));
     }
     history.replaceState(history.state, '', location.origin + location.pathname + (others.length ? '?' + others.join('&') : '') + location.hash);
-    // Somebody can reload before our own code has started. An empty one counts on
-    // our unsubscribe page: then it's nobody we know.
+    // Somebody can reload before our own code has started.
     try {
-      if (!oneTime() && (window.__mailLinkId || location.pathname === '/unsubscribed')) sessionStorage.setItem('${MAIL_LINK_KEY}' + location.pathname + location.search, window.__mailLinkId);
+      if (window.__mailLinkId && !oneTime()) sessionStorage.setItem('${MAIL_LINK_KEY}' + location.pathname + location.search, window.__mailLinkId);
     } catch (error) {}
   }
   if (!oneTime()) {
@@ -140,12 +139,9 @@ export function showAsUser() {
   return keptUser
 }
 
-/**
- * Who the email link that opened this page was sent to. It's there once, empty
- * if the link was, and undefined if there was no such link.
- */
-export function mailLinkId(): string | undefined {
-  if (typeof window === 'undefined') return undefined
+/** Who the email link that opened this page was sent to. It's there once. */
+export function mailLinkId() {
+  if (typeof window === 'undefined') return ''
   const id = window.__mailLinkId
   delete window.__mailLinkId
   try {
@@ -159,11 +155,11 @@ export function mailLinkId(): string | undefined {
       | PerformanceNavigationTiming
       | undefined
     if (pathname === '/unsubscribed' || visit?.type !== 'navigate')
-      return id ?? kept ?? undefined
+      return id ?? kept ?? ''
   } catch {
     // Then only this page load knows it.
   }
-  return id
+  return id ?? ''
 }
 
 /** It works once, so whoever uses it forgets it. */

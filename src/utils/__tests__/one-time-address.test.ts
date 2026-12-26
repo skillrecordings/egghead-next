@@ -135,13 +135,13 @@ describe('an email link', () => {
     expect(window.location.href).toBe(`http://localhost${left}`)
     expect(page.allowsThirdPartyScripts()).toBe(true)
     expect(page.mailLinkId()).toBe('abc')
-    expect(page.mailLinkId()).toBeUndefined()
+    expect(page.mailLinkId()).toBe('')
   })
 
   it.each(['/a?my_cio_id=abc', '/a?x=cio_id', '/a?_cio_id=abc', '/a#cio_id=1'])(
     'leaves %s alone',
     (address) => {
-      expect(open(address).mailLinkId()).toBeUndefined()
+      expect(open(address).mailLinkId()).toBe('')
       expect(window.location.href).toBe(`http://localhost${address}`)
     },
   )
@@ -171,15 +171,8 @@ describe('an email link', () => {
     expect(page.mailLinkId()).toBe('')
   })
 
-  it('says that there was one without an id, also after a reload', () => {
-    const page = open('/unsubscribed?cio_id=')
-    delete window.__mailLinkId
-    expect(page.mailLinkId()).toBe('')
-    expect(page.mailLinkId()).toBeUndefined()
-  })
-
   it.each([
-    ['navigate', '/pricing', undefined],
+    ['navigate', '/pricing', ''],
     ['reload', '/pricing', 'abc'],
     ['back_forward', '/pricing', 'abc'],
     ['navigate', '/unsubscribed', 'abc'],
