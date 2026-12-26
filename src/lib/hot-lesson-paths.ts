@@ -14,6 +14,10 @@ export const HOT_LESSON_PATHS = hotLessonPaths.canonicalLessons as Array<{
   path: string
 }>
 
+// The build makes only these. Every other lesson is made whole on its first
+// visit. next-sitemap.js lists them all.
+export const BUILT_LESSON_PATHS = HOT_LESSON_PATHS.slice(0, 200)
+
 export const HOT_LESSON_ALIAS_PATHS = hotLessonPaths.aliasLessons as Array<{
   slug: string
   canonicalSlug: string

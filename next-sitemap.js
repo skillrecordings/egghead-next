@@ -1,5 +1,6 @@
 require('dotenv-flow').config()
 const hotSearchPaths = require('./src/data/hot-search-paths.json')
+const hotLessonPaths = require('./src/data/hot-lesson-paths.json')
 const aliases = new Map(
   Object.entries(require('./src/data/instructor-slug-aliases.json')),
 )
@@ -15,6 +16,9 @@ const instructorPaths = () => {
   return [...new Set(slugs)].map((slug) => `/q/resources-by-${slug}`)
 }
 
+// The build makes only the first of these (src/lib/hot-lesson-paths.ts).
+const lessonPaths = () => hotLessonPaths.canonicalLessons.map(({path}) => path)
+
 module.exports = {
   siteUrl: process.env.NEXT_PUBLIC_DEPLOYMENT_URL,
   changefreq: 'daily',
@@ -23,7 +27,9 @@ module.exports = {
   generateRobotsTxt: true,
   additionalPaths: (config) =>
     Promise.all(
-      instructorPaths().map((path) => config.transform(config, path)),
+      [...instructorPaths(), ...lessonPaths()].map((path) =>
+        config.transform(config, path),
+      ),
     ),
   exclude: [
     '/purchase/*',
