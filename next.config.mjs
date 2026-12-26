@@ -5,6 +5,7 @@ import checkEnv from '@47ng/check-env';
 import withImages from 'next-images';
 import compact from 'lodash/compact.js';
 import {hostname} from 'os';
+import {createRequire} from 'module';
 import createMDX from '@next/mdx';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
@@ -15,6 +16,8 @@ import { nodeTypes } from '@mdx-js/mdx';
 
 
 const searchUrlRoot = `/q`;
+
+const ONE_TIME_PATHS = createRequire(import.meta.url)('./src/utils/one-time-paths.json');
 
 checkEnv.default({
   required: [`NEXT_PUBLIC_DEPLOYMENT_URL`, `NEXT_PUBLIC_AUTH_DOMAIN`],
@@ -111,6 +114,13 @@ const nextConfig = {
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   images: {
     remotePatterns: IMAGE_HOST_DOMAINS,
+  },
+  async headers() {
+    // Pages for one person. A crawler that robots.txt keeps out never sees this.
+    return ONE_TIME_PATHS.map((path) => ({
+      source: `/${path}/:rest*`,
+      headers: [{key: 'X-Robots-Tag', value: 'noindex'}],
+    }));
   },
   async redirects() {
     return [

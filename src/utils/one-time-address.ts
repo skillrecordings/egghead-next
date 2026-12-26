@@ -1,3 +1,5 @@
+import PATHS from './one-time-paths.json'
+
 // Some addresses are only for the person they were sent to: the one signing in
 // comes back to, an invite, a gift, an invoice, or one with their email in it.
 // Pages opened from one load no third-party scripts, for as long as that page
@@ -23,19 +25,6 @@ const VALUES = [
   'transaction_id',
   'show-as-user',
   'email',
-]
-const PATHS = [
-  'redirect',
-  'discord/callback',
-  'team-invite',
-  'gifts/claim',
-  'editor_invites',
-  'account-ownership-transfer',
-  'email-change-request',
-  'invoices',
-  'workshop/invoice',
-  'workshop/cursor/invoice',
-  'workshop/claude-code/invoice',
 ]
 
 // With the address after it, where a reload finds who an email link was for.

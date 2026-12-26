@@ -1,0 +1,13 @@
+[
+  "redirect",
+  "discord/callback",
+  "team-invite",
+  "gifts/claim",
+  "editor_invites",
+  "account-ownership-transfer",
+  "email-change-request",
+  "invoices",
+  "workshop/invoice",
+  "workshop/cursor/invoice",
+  "workshop/claude-code/invoice"
+]
