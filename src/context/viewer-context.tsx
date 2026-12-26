@@ -3,7 +3,6 @@ import React, {FunctionComponent} from 'react'
 import Auth from '../utils/auth'
 import queryString from 'query-string'
 import get from 'lodash/get'
-import isEqual from 'lodash/isEqual'
 import isEmpty from 'lodash/isEmpty'
 import getAccessTokenFromCookie from '../utils/get-access-token-from-cookie'
 import useTokenSigner from '../hooks/use-token-signer'
@@ -54,7 +53,6 @@ function useAuthedViewer() {
   const [loggingOut, setLoggingOut] = React.useState(false)
   // Track if we've already handled a 403 to prevent infinite loops
   const [authFailed, setAuthFailed] = React.useState(false)
-  const previousViewer = React.useRef(viewer)
   const becomingUser = React.useRef(false)
   const authToken = auth.getAuthToken()
 
@@ -66,10 +64,6 @@ function useAuthedViewer() {
 
   useTokenSigner()
   useAffiliateAssigner(viewerId, getAccessTokenFromCookie())
-
-  React.useEffect(() => {
-    previousViewer.current = viewer
-  })
 
   React.useEffect(() => {
     // The OAuth callback owns its fragment and waits for session validation.
@@ -109,27 +103,11 @@ function useAuthedViewer() {
       return
     }
 
-    let viewerMonitorIntervalId: number | undefined
-
     // Only here on the page. Another tab may have signed somebody in by now.
     const clearStaleViewer = () => {
       setAuthFailed(false)
       setViewer(null)
       setLoading(false)
-    }
-
-    const setViewerOnInterval = () => {
-      const newViewer = auth.getLocalUser()
-      if (!isEmpty(newViewer) && !isEqual(newViewer, previousViewer.current)) {
-        setViewer(newViewer)
-      }
-    }
-
-    const clearUserMonitorInterval = () => {
-      const intervalPresentForClearing = !isEmpty(viewerMonitorIntervalId)
-      if (intervalPresentForClearing) {
-        window.clearInterval(viewerMonitorIntervalId)
-      }
     }
 
     const loadViewerFromToken = async () => {
@@ -180,8 +158,7 @@ function useAuthedViewer() {
     } else if (viewerIsPresent) {
       clearStaleViewer()
     } else if (noAccessTokenFound) {
-      viewerMonitorIntervalId = auth.monitor(setViewerOnInterval)
-      setLoading(() => false)
+      setLoading(false)
     } else {
       setLoading(true)
       auth
@@ -198,8 +175,6 @@ function useAuthedViewer() {
           setLoading(false)
         })
     }
-
-    return clearUserMonitorInterval
   }, [viewerId, loggingOut, authFailed, authToken])
 
   React.useEffect(() => {

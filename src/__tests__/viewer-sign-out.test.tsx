@@ -18,7 +18,6 @@ jest.mock('@/utils/auth', () => ({
     getAuthToken: () => undefined,
     getLocalUser: () => null,
     isAuthenticated: () => false,
-    monitor: () => undefined,
   })),
 }))
 jest.mock('@/hooks/use-token-signer', () => ({
