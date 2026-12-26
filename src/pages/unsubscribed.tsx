@@ -199,6 +199,11 @@ const Unsubscribe: React.FunctionComponent<{
     if (isBack && visitorId) keepTakenBack(address, visitorId)
   }, [isBack, visitorId, address])
 
+  // The account can still say that they've left everything.
+  if (wantsThem && loadingViewer && !viewer) {
+    return <EmailConfirmation>{null}</EmailConfirmation>
+  }
+
   // The link's own address can still be saved, and here that takes a click.
   const asks = !everything && (list?.leaves ?? 'ask') === 'ask'
   const cannotSay = accountMissing && (!asks || fromButton?.state === 'saved')
@@ -278,15 +283,15 @@ const Unsubscribe: React.FunctionComponent<{
     )
   }
 
-  // The account can still say that they've left everything.
-  if (wantsThem && loadingViewer && !viewer) {
-    return <EmailConfirmation>{null}</EmailConfirmation>
-  }
-
   if (isBack || wantsThem) {
     return (
       <EmailConfirmation>
-        <h1>You'll get our newsletters and announcements again.</h1>
+        <h1>
+          {/* They can have left again since, in another tab or on their phone. */}
+          {isBack
+            ? "You'll get our newsletters and announcements again."
+            : 'You asked for our newsletters and announcements again.'}
+        </h1>
         <p>You can unsubscribe at any time.</p>
       </EmailConfirmation>
     )
