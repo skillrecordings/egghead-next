@@ -20,6 +20,8 @@ const Notice = ({
   </div>
 )
 
+/** Stripe shows Confirm payment when the bank wants the member to confirm. A new
+ * card doesn’t pay then, so that button comes first. */
 export const PastDueNotice = ({
   cancel,
 }: {
@@ -32,9 +34,10 @@ export const PastDueNotice = ({
         : 'Your last payment didn’t go through'
     }
   >
-    <p>Update your payment method to keep your membership.</p>
+    <p>To keep your membership, pay what’s still open.</p>
     <p>
-      The button below opens our billing page. Open the plan there and choose{' '}
+      The button below opens our billing page. Open the plan there. If you see{' '}
+      <strong>Confirm payment</strong>, choose that. If not, choose{' '}
       <strong>Update payment method</strong>.
     </p>
     {cancel === 'support' && (
