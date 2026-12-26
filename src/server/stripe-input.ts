@@ -33,6 +33,22 @@ export async function stripeRequest<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
+// Stripe keeps an unpaid checkout open for 24 hours, counted from when it was
+// opened. One hour more, so nobody who pays at the last minute is turned away.
+const CHECKOUT_LOOKUP_SECONDS = 25 * 60 * 60
+
+/** The confirm pages only need a checkout right after paying. */
+export function recentCheckout<T>(session: T): NonNullable<T> {
+  // Stripe always sends it. Our version of its types doesn't list it.
+  const created = (session as {created?: number} | null | undefined)?.created
+  const oldest = Date.now() / 1000 - CHECKOUT_LOOKUP_SECONDS
+  if (session && created !== undefined && created >= oldest) return session
+  throw new TRPCError({
+    code: 'NOT_FOUND',
+    message: 'Stripe resource not found',
+  })
+}
+
 export function checkoutCustomerId(customer: unknown): string {
   if (typeof customer === 'string' && customer.startsWith('cus_')) {
     return customer

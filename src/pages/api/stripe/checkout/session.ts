@@ -5,6 +5,7 @@ import {stripe} from '@/utils/stripe'
 import {
   checkoutSessionIdSchema,
   checkoutCustomerId,
+  recentCheckout,
   stripeRequest,
 } from '@/server/stripe-input'
 
@@ -20,13 +21,11 @@ const StripeCheckoutSession = async (
     }
 
     try {
-      const session = await stripeRequest(() =>
-        stripe.checkout.sessions.retrieve(input.data, {expand: ['customer']}),
+      const session = recentCheckout(
+        await stripeRequest(() =>
+          stripe.checkout.sessions.retrieve(input.data, {expand: ['customer']}),
+        ),
       )
-      if (!session) {
-        res.status(404).end()
-        return
-      }
       checkoutCustomerId(session.customer)
       const customer = session.customer
       if (!customer || typeof customer === 'string') {

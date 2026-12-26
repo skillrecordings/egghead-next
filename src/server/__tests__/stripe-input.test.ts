@@ -3,7 +3,11 @@ import {subscriptionDetailsRouter} from '../routers/subscription-detail'
 import {stripe} from '@/utils/stripe'
 import {loadCurrentUser, loadUserAccounts} from '@/lib/users'
 import {fetchRequestHandler} from '@trpc/server/adapters/fetch'
-import {checkoutSessionIdSchema, stripeCustomerIdSchema} from '../stripe-input'
+import {
+  checkoutSessionIdSchema,
+  recentCheckout,
+  stripeCustomerIdSchema,
+} from '../stripe-input'
 import handler from '@/pages/api/stripe/checkout/session'
 import type {NextApiRequest, NextApiResponse} from 'next'
 
@@ -26,6 +30,8 @@ jest.mock('@/lib/logging', () => ({withPagesApiLogging: (fn: unknown) => fn}))
 
 const sessionId = 'cs_test_example123'
 const customerId = 'cus_example123'
+const HOUR = 60 * 60
+const hoursAgo = (hours: number) => Math.floor(Date.now() / 1000) - hours * HOUR
 const context = {userToken: 'test-token'} as any
 const caller = stripeRouter.createCaller(context)
 const subscriptions = subscriptionDetailsRouter.createCaller(context)
@@ -106,7 +112,11 @@ test('Stripe resource_missing becomes NOT_FOUND / HTTP 404', async () => {
 })
 
 test('customerless checkout becomes BAD_REQUEST / HTTP 400 without a customer lookup', async () => {
-  retrieve.mockResolvedValue({id: sessionId, customer: null})
+  retrieve.mockResolvedValue({
+    id: sessionId,
+    customer: null,
+    created: hoursAgo(0),
+  })
   await expect(
     caller.checkoutSessionById({checkoutSessionId: sessionId}),
   ).rejects.toMatchObject({code: 'BAD_REQUEST'})
@@ -115,7 +125,11 @@ test('customerless checkout becomes BAD_REQUEST / HTTP 400 without a customer lo
 })
 
 test('missing checkout customer becomes NOT_FOUND', async () => {
-  retrieve.mockResolvedValue({id: sessionId, customer: customerId})
+  retrieve.mockResolvedValue({
+    id: sessionId,
+    customer: customerId,
+    created: hoursAgo(0),
+  })
   customers.mockRejectedValue({code: 'resource_missing'})
   await expect(
     caller.checkoutSessionById({checkoutSessionId: sessionId}),
@@ -149,9 +163,73 @@ test('unexpected Stripe failures remain internal errors', async () => {
   expect((await api(sessionId)).status).toHaveBeenCalledWith(500)
 })
 
+const paidCheckout = (created?: number) => {
+  const customer = {id: customerId, email: 'buyer@example.invalid'}
+  retrieve.mockResolvedValue({
+    id: sessionId,
+    created,
+    customer,
+    amount_total: 2500,
+    payment_status: 'paid',
+    mode: 'setup',
+  })
+  customers.mockResolvedValue(customer)
+}
+const lookups: [string, () => Promise<unknown>][] = [
+  [
+    'checkoutSessionById',
+    () => caller.checkoutSessionById({checkoutSessionId: sessionId}),
+  ],
+  [
+    'postCheckoutDetails',
+    () => caller.postCheckoutDetails({checkoutSessionId: sessionId}),
+  ],
+]
+
+test.each(lookups)(
+  '%s answers a buyer who paid just before the checkout closed',
+  async (_name, lookup) => {
+    paidCheckout(hoursAgo(24))
+    await expect(lookup()).resolves.toMatchObject({
+      customer: {email: 'buyer@example.invalid'},
+    })
+  },
+)
+
+test.each(lookups)(
+  '%s says nothing about an older checkout',
+  async (_name, lookup) => {
+    for (const created of [hoursAgo(26), undefined]) {
+      paidCheckout(created)
+      await expect(lookup()).rejects.toMatchObject({code: 'NOT_FOUND'})
+    }
+    expect(customers).not.toHaveBeenCalled()
+  },
+)
+
+test('the checkout API has the same limit', async () => {
+  paidCheckout(hoursAgo(24))
+  expect((await api(sessionId)).status).toHaveBeenCalledWith(200)
+  for (const created of [hoursAgo(26), undefined]) {
+    paidCheckout(created)
+    const response = await api(sessionId)
+    expect(response.status).toHaveBeenCalledWith(404)
+    expect(response.json).not.toHaveBeenCalled()
+  }
+})
+
+test('postCheckoutDetails turns an unknown checkout into NOT_FOUND', async () => {
+  retrieve.mockRejectedValue({code: 'resource_missing'})
+  await expect(
+    caller.postCheckoutDetails({checkoutSessionId: sessionId}),
+  ).rejects.toMatchObject({code: 'NOT_FOUND'})
+  expect(() => recentCheckout(null)).toThrow('Stripe resource not found')
+})
+
 test('valid checkout keeps the response projection', async () => {
   retrieve.mockResolvedValue({
     id: sessionId,
+    created: hoursAgo(0),
     customer: {id: customerId, email: 'buyer@example.invalid'},
     amount_total: 2500,
     payment_status: 'paid',

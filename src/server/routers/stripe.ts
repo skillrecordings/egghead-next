@@ -3,6 +3,7 @@ import {TRPCError} from '@trpc/server'
 import {
   checkoutSessionIdSchema,
   checkoutCustomerId,
+  recentCheckout,
   stripeRequest,
 } from '../stripe-input'
 import {z} from 'zod'
@@ -32,11 +33,11 @@ export const stripeRouter = router({
       }),
     )
     .query(async ({input, ctx}) => {
-      const session = await stripeRequest(() =>
-        stripe.checkout.sessions.retrieve(input.checkoutSessionId),
+      const session = recentCheckout(
+        await stripeRequest(() =>
+          stripe.checkout.sessions.retrieve(input.checkoutSessionId),
+        ),
       )
-
-      if (!session) throw new TRPCError({code: 'NOT_FOUND'})
 
       const customer = await stripeRequest(() =>
         stripe.customers.retrieve(checkoutCustomerId(session.customer)),
@@ -56,13 +57,13 @@ export const stripeRouter = router({
       }),
     )
     .query(async ({input, ctx}) => {
-      const session = await stripe.checkout.sessions.retrieve(
-        input.checkoutSessionId,
-        {expand: ['payment_intent', 'invoice']},
+      const session = recentCheckout(
+        await stripeRequest(() =>
+          stripe.checkout.sessions.retrieve(input.checkoutSessionId, {
+            expand: ['payment_intent', 'invoice'],
+          }),
+        ),
       )
-
-      if (!session)
-        throw new Error(`no session loaded for ${input.checkoutSessionId}`)
 
       const customer = (await stripe.customers.retrieve(
         session.customer as string,

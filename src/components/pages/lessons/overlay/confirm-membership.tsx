@@ -242,9 +242,11 @@ const ConfirmMembership: React.FC<
             lesson: lesson.slug,
           })
           if (viewer) refreshUser()
-
-          setLoadingSession(false)
         })
+        .catch(() => {
+          // An old or unknown checkout. "No session found" below says what to do.
+        })
+        .finally(() => setLoadingSession(false))
     }
   }, [sessionId])
 
