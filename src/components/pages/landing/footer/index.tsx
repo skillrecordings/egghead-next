@@ -102,7 +102,6 @@ const PricingCta = () => {
     } else {
       // we don't have a valid email for the checkout
       await track('checkout: unable to proceed, no valid email', {
-        email: formik.values.email,
         location: 'signup page',
       })
     }

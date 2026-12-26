@@ -60,10 +60,7 @@ Additional info: ${additionalInfo}`
     )
 
     // Log the email sending result for monitoring
-    console.log(
-      `Email sent to support@egghead.io for workshop quote request from ${email}`,
-      sendEmail,
-    )
+    console.log('Email sent to support@egghead.io for a workshop quote request')
 
     return {
       success: true,

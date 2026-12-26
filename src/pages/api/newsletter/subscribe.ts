@@ -41,14 +41,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     // Double-check email validity
     if (!emailIsValid(email)) {
-      console.error(`ERROR: Invalid email format: ${email}`)
+      console.error('ERROR: Invalid email format')
       return res.status(400).json({
         error: 'Invalid email',
         message: 'Please provide a valid email address',
       })
     }
-
-    console.log(`INFO: Processing newsletter subscription for email: ${email}`)
 
     // Prepare Customer.io attributes
     const currentDateTime = Math.floor(Date.now() * 0.001) // Customer.io uses seconds
@@ -74,9 +72,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       },
     })
 
-    console.log(
-      `INFO: Newsletter subscription successful for email: ${email}, source: ${source}`,
-    )
+    console.log(`INFO: Newsletter subscription successful, source: ${source}`)
 
     return res.status(200).json({
       success: true,

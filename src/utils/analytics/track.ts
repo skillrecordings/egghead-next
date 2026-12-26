@@ -1,4 +1,4 @@
-import {isFunction, isUndefined} from 'lodash'
+import {isFunction, isPlainObject, isUndefined, mapValues} from 'lodash'
 import {Viewer} from '@/types'
 import Auth from '../auth'
 import mixpanel from 'mixpanel-browser'
@@ -9,6 +9,18 @@ const DEBUG_ANALYTICS = true
 
 if (allowsThirdPartyScripts()) {
   mixpanel.init(process.env.NEXT_PUBLIC_MIXPANEL_TOKEN || '')
+}
+
+// Not logo@2x.png.
+const EMAIL =
+  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+x\.)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
+
+/** What someone typed, in a search or in feedback, can hold an address. */
+function withoutEmails(value: any): any {
+  if (typeof value === 'string') return value.replace(EMAIL, '[email]')
+  if (Array.isArray(value)) return value.map(withoutEmails)
+  if (isPlainObject(value)) return mapValues(value, withoutEmails)
+  return value
 }
 
 export const track = (
@@ -34,7 +46,9 @@ export const track = (
         resolve(true)
       }
 
-      const params = isFunction(paramsOrCallback) ? {} : paramsOrCallback
+      const params = isFunction(paramsOrCallback)
+        ? {}
+        : withoutEmails(paramsOrCallback)
       const timeout = 1250
 
       if (isUndefined(callback) && isFunction(paramsOrCallback)) {

@@ -8,17 +8,12 @@ export interface AIDevEssentialsAnalytics {
     utm_source?: string
   }
   newsletter_signup_attempt: {
-    email: string
-    name?: string
     source: 'hero' | 'footer' | 'inline'
   }
   newsletter_signup_success: {
-    email: string
-    name?: string
     source: 'hero' | 'footer' | 'inline'
   }
   newsletter_signup_error: {
-    email: string
     error: string
     source: 'hero' | 'footer' | 'inline'
   }
@@ -80,28 +75,21 @@ export function trackPageView(params?: {
 export function trackNewsletterSignup(
   type: 'attempt' | 'success' | 'error',
   data: {
-    email: string
-    name?: string
     source: 'hero' | 'footer' | 'inline'
     error?: string
   },
 ): void {
   if (type === 'error' && data.error) {
     trackAIDevEssentials('newsletter_signup_error', {
-      email: data.email,
       error: data.error,
       source: data.source,
     })
   } else if (type === 'success') {
     trackAIDevEssentials('newsletter_signup_success', {
-      email: data.email,
-      name: data.name,
       source: data.source,
     })
   } else {
     trackAIDevEssentials('newsletter_signup_attempt', {
-      email: data.email,
-      name: data.name,
       source: data.source,
     })
   }

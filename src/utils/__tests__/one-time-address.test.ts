@@ -163,6 +163,48 @@ describe('trackers', () => {
     expect((window as any)._cio.identify).toHaveBeenCalled()
   })
 
+  it("don't get an address someone typed", async () => {
+    open('/q')
+    ;(window as any).gtag = jest.fn()
+    const {track} = require('@/utils/analytics/track')
+    const {identify} = require('@/utils/analytics/identify')
+    await identify(member)
+    localStorage.setItem('eh_user_2020_11_22', JSON.stringify(member))
+    const typed = {
+      queryString: 'react@18.2.0 @tanstack/query logo@2x.png',
+      comment: "I'm a.b+c@example.com, (d@example.co.uk) help",
+      url: 'https://egghead.io/q?q=a%40example.com&page=2',
+      list: ['e@example.com', 7],
+      percent: 50,
+      feature: undefined,
+    }
+    const sent = {
+      queryString: 'react@18.2.0 @tanstack/query logo@2x.png',
+      comment: "I'm [email], ([email]) help",
+      url: 'https://egghead.io/q?q=[email]&page=2',
+      list: ['[email]', 7],
+      percent: 50,
+      feature: undefined,
+    }
+    await track('sent feedback', typed)
+
+    for (const tracker of [
+      require('posthog-js').default.capture,
+      require('mixpanel-browser').default.track,
+      (window as any)._cio.track,
+    ]) {
+      expect(tracker).toHaveBeenCalledWith('sent feedback', sent)
+    }
+    expect((window as any).gtag).toHaveBeenCalledWith(
+      'event',
+      'sent feedback',
+      sent,
+    )
+    expect(typed.list).toEqual(['e@example.com', 7])
+    delete (window as any).gtag
+    localStorage.clear()
+  })
+
   it.each([
     'https://egghead.io/redirect#access_token=abc',
     'https://egghead.io/courses/one?show-as-user=a%40example.com',

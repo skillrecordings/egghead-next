@@ -82,9 +82,7 @@ const ForeverEmail: React.FunctionComponent<
                   initialValues={{email: ''}}
                   validationSchema={loginSchema}
                   onSubmit={(values) => {
-                    track('workshop checkout: submitted email', {
-                      email: values.email,
-                    })
+                    track('workshop checkout: submitted email')
                     validateEmail(values.email)
                   }}
                 >

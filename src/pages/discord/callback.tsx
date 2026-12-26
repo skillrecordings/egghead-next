@@ -41,7 +41,11 @@ const CallbackPage: FunctionComponent<
       }
 
       try {
-        const {data} = await axios.post('/api/discord', {code: accessCode})
+        const {data} = await axios.post(
+          '/api/discord',
+          {code: accessCode},
+          {timeout: 30000},
+        )
         setUserData(data)
       } catch {
         setFailed(true)

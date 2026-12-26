@@ -62,6 +62,7 @@ test.each(forms)('%s: says thanks once it is saved', async (...form) => {
   expect(await screen.findByText(thanks)).toBeTruthy()
   expect(mockSubmit).toHaveBeenCalledWith(EMAIL, expect.any(Object))
   expect(mockTrack).toHaveBeenCalledTimes(tracked ? 1 : 0)
+  expect(JSON.stringify(mockTrack.mock.calls)).not.toContain(EMAIL)
 })
 
 test.each(forms)('%s: says so when it did not work', async (...form) => {

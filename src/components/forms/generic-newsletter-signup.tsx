@@ -83,8 +83,6 @@ export default function GenericNewsletterSignupForm({
       // Track signup attempt
       if (trackSignup) {
         trackSignup('attempt', {
-          email,
-          name,
           source,
         })
       }
@@ -128,7 +126,6 @@ export default function GenericNewsletterSignupForm({
 
       // Track analytics event
       track('newsletter signup', {
-        email,
         source: trackingSource,
         newsletter: newsletterKey,
         timestamp: currentDateTime,
@@ -137,8 +134,6 @@ export default function GenericNewsletterSignupForm({
       // Track signup success
       if (trackSignup) {
         trackSignup('success', {
-          email,
-          name,
           source,
         })
       }

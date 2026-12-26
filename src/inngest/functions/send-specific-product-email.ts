@@ -76,10 +76,7 @@ We will share the recording after the event and follow up with a summary of all 
     )
 
     // Log the email sending result for monitoring
-    console.log(
-      `Email sent to ${customerEmail} for product ${productId}`,
-      sendEmail,
-    )
+    console.log(`Email sent for product ${productId}`)
 
     return {
       success: true,
