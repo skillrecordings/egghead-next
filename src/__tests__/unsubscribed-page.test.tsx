@@ -263,6 +263,29 @@ describe('a link in a newsletter', () => {
       expect(mockIdentify).toHaveBeenCalledTimes(1)
     })
 
+    test.each([
+      ['never clicked', () => {}],
+      [
+        'clicked, and it was not saved',
+        async () => {
+          fireEvent.click(button('get them again')!)
+          await fail(1)
+        },
+      ],
+    ])('says nothing of the kind to somebody who %s', async (_, click) => {
+      const first = render(<Unsubscribed from="genai" />)
+      await answer(0, owner(['topic_6']))
+      await click()
+      first.unmount()
+      mockIdentify.mockClear()
+      answers = []
+
+      render(<Unsubscribed from="genai" />)
+      expect(mockIdentify.mock.calls).toEqual([LEFT])
+      await answer(0)
+      expect(heading()).toBe(NO_MORE)
+    })
+
     // All of these know who the link was for, too.
     describe('with an id in the link', () => {
       const signIn = (id: string, opted_out = false) => {
