@@ -10,7 +10,8 @@ type Answer = {
 const answerOf = (error: unknown) =>
   (error as {response?: Answer} | null | undefined)?.response
 
-function hasRequestId(headers: any) {
+/** Rails signs its answers. Without it, something in between answered. */
+export function hasRequestId(headers: any) {
   return Boolean(
     typeof headers?.get === 'function'
       ? headers.get('x-request-id')
