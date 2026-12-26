@@ -182,6 +182,14 @@ test.each(cancels)('the cancel button opens %s', async (_name, plans, page) => {
   expect(create.mock.calls).toEqual([[{...defaultPage, ...page}]])
 })
 
+test('both read every plan of the customer, not only the first ten', async () => {
+  has(past)
+  await caller.forStripeCustomerId({stripeCustomerId})
+  await caller.cancelPastDue({stripeCustomerId})
+  const read = [{customer: stripeCustomerId, limit: 100}]
+  expect(list.mock.calls).toEqual([read, read])
+})
+
 test('a cancel page that fails never becomes one that cancels later', async () => {
   has(past)
   create.mockRejectedValueOnce(new Error('provider unavailable'))

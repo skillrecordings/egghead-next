@@ -8,6 +8,7 @@ import BillingSection from '@/components/team/billing-section'
 const mockUser = {id: 42, is_pro: true, roles: [] as string[]}
 let mockAccounts: unknown[] = []
 let mockBilling: unknown
+let mockBillingStatus = 'success'
 const mockCancel = jest.fn()
 let mockCancelling = false
 let mockHandlers: {onSuccess(data: {url: string}): void; onError(): void}
@@ -30,7 +31,7 @@ jest.mock('@/app/_trpc/client', () => ({
     },
     subscriptionDetails: {
       forStripeCustomerId: {
-        useQuery: () => ({status: 'success', data: mockBilling}),
+        useQuery: () => ({status: mockBillingStatus, data: mockBilling}),
       },
       cancelPastDue: {
         useMutation: (handlers: typeof mockHandlers) => {
@@ -90,6 +91,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockAccounts = []
   mockBilling = undefined
+  mockBillingStatus = 'success'
   mockCancelling = false
 })
 afterEach(() => jest.restoreAllMocks())
@@ -274,13 +276,93 @@ it.each([
   },
 )
 
-// Rails can still have a plan that Stripe already ended.
-it('says nothing about a renewal for a team Stripe has no plan for', () => {
-  mockAccounts = [account('past_due', {capacity: 3})]
-  mockBilling = {portalUrl}
-  render(<Membership />)
-  expect(document.body).not.toHaveTextContent(/undefined|automatically renew/)
-  expect(screen.getByText(/still have access/)).toBeInTheDocument()
+describe('when Stripe has no running plan and Rails still has one', () => {
+  const ended = 'Your membership has ended'
+  const stillPro = /still have access to a Pro Membership/
+
+  it.each([
+    [1, 'nothing', {portalUrl}, 0],
+    [3, 'nothing', {portalUrl}, 0],
+    [1, 'an unfinished plan', billing('incomplete'), 0],
+    [1, 'an unpaid plan', billing('unpaid'), 1],
+    [3, 'an unpaid plan', billing('unpaid'), 1],
+  ])(
+    'says a past-due plan has ended (%i seats, Stripe has %s)',
+    (capacity, _has, data, waysToPay) => {
+      mockAccounts = [account('past_due', {capacity})]
+      mockBilling = data
+      render(<Membership />)
+      expect(screen.getByText(ended)).toBeInTheDocument()
+      expect(screen.getByText(/can take a minute/)).toBeInTheDocument()
+      expect(screen.queryByText(stillPro)).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(
+        /undefined|automatically renew/,
+      )
+      const links = screen.queryAllByRole('link', {name: button})
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        Array(waysToPay).fill(portalUrl),
+      )
+    },
+  )
+
+  const team = {
+    capacity: 3,
+    owner: {id: 7, email: 'owner@example.invalid'},
+    members: [{id: 7}, {id: 42}],
+  }
+  it.each([
+    ['somebody else’s team', 'active', team],
+    ['somebody else’s team', 'past_due', team],
+    ['a second account of their own', 'active', {slug: 'second'}],
+    ['a second account of their own', 'past_due', {slug: 'second'}],
+  ])('keeps the text for somebody with %s that is %s', (_, status, more) => {
+    mockAccounts = [account('past_due'), account(status, more)]
+    mockBilling = {portalUrl}
+    render(<Membership />)
+    expect(screen.queryByText(ended)).not.toBeInTheDocument()
+    expect(screen.getByText(stillPro)).toBeInTheDocument()
+  })
+
+  it('goes by nothing else once the other account ended too', () => {
+    mockAccounts = [account('past_due'), account('canceled', team)]
+    mockBilling = {portalUrl}
+    render(<Membership />)
+    expect(screen.getByText(ended)).toBeInTheDocument()
+  })
+
+  // It may never have been Stripe's, so Stripe can't say that it ended.
+  it.each([1, 3])('keeps the text for any other plan (%i seats)', (seats) => {
+    mockAccounts = [account('active', {capacity: seats})]
+    mockBilling = {portalUrl}
+    render(<Membership />)
+    expect(screen.queryByText(ended)).not.toBeInTheDocument()
+    expect(screen.getByText(stillPro)).toBeInTheDocument()
+    expect(billingLink()).toHaveAttribute('href', portalUrl)
+  })
+
+  it('keeps it too when Rails has another running plan beside it', () => {
+    const own = account('past_due')
+    mockAccounts = [
+      {
+        ...own,
+        subscriptions: [
+          ...own.subscriptions,
+          ...account('active').subscriptions,
+        ],
+      },
+    ]
+    mockBilling = {portalUrl}
+    render(<Membership />)
+    expect(screen.queryByText(ended)).not.toBeInTheDocument()
+    expect(screen.getByText(stillPro)).toBeInTheDocument()
+  })
+
+  it.each(['loading', 'error'])('says nothing while the read is %s', (read) => {
+    mockAccounts = [account('past_due')]
+    mockBillingStatus = read
+    render(<Membership />)
+    expect(screen.queryByText(ended)).not.toBeInTheDocument()
+  })
 })
 
 it.each([1, 3])('takes the renewal date from Stripe (%i seats)', (capacity) => {

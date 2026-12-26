@@ -5,9 +5,11 @@ import {useViewer} from '@/context/viewer-context'
 import {format} from 'date-fns'
 import {recur} from '@/utils/recur'
 import {useAccount} from '@/hooks/use-account'
+import {isRunningPlan} from '@/utils/running-plan'
 import {trpc} from '@/app/_trpc/client'
 import {
   CancelPastDue,
+  MembershipEndedNotice,
   PastDueEndingNotice,
   PastDueNotice,
 } from './past-due-notice'
@@ -41,7 +43,7 @@ const SubscriptionDetails: React.FunctionComponent<
     trpc.subscriptionDetails.forStripeCustomerId.useQuery({
       stripeCustomerId,
     })
-  const {isTeamAccountOwner, account} = useAccount()
+  const {isTeamAccountOwner, account, hasOtherRunningAccount} = useAccount()
   const {number_of_members} = account
 
   const subscriptionName = subscriptionData?.product?.name
@@ -82,7 +84,30 @@ const SubscriptionDetails: React.FunctionComponent<
 
   if (status === 'loading' || !subscriptionData) return null
   const {pastDueCancel} = subscriptionData
+
+  // Only a past-due plan ends at once. Rails can also have a plan that was never
+  // Stripe's, like a gift, so any other plan there keeps the text further down. So
+  // does somebody with another account that still runs, like a team they're on.
+  const endedAtStripe =
+    !isRunningPlan(subscriptionData.subscription) &&
+    !hasOtherRunningAccount &&
+    account.subscriptions
+      .filter(isRunningPlan)
+      .every(({status}: {status: string}) => status === 'past_due')
+
   switch (true) {
+    case endedAtStripe:
+      return (
+        <div>
+          <MembershipEndedNotice />
+          {/* Stripe still has the plan and takes a payment for it. */}
+          {subscriptionData.subscription?.status === 'unpaid' && (
+            <SubscriptionPortalLink
+              subscriptionPortalUrl={subscriptionData.portalUrl}
+            />
+          )}
+        </div>
+      )
     // With several plans, one that is fine can't hide the one that isn't.
     case paymentFailed || pastDueCancel === 'support':
       return (
