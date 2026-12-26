@@ -140,13 +140,7 @@ const GiftClaim: React.FC<React.PropsWithChildren<GiftClaimProps>> = ({
 
     try {
       await refreshUser()
-      await router.push({
-        pathname: '/learn/',
-        query: {
-          message: 'You have claimed the membership coupon.',
-          type: 'claimed',
-        },
-      })
+      await router.push('/')
     } catch (error: unknown) {
       logEvent('warn', 'gift.claim.post_claim_failed', {
         error: error instanceof Error ? error.message : String(error),
@@ -226,7 +220,7 @@ const GiftClaim: React.FC<React.PropsWithChildren<GiftClaimProps>> = ({
             )}
             {claimState.status === 'claimed-refresh-failed' && (
               <p role="status">
-                Your gift is claimed. <a href="/learn/">Refresh the page</a> to
+                Your gift is claimed. <a href="/">Go to the home page</a> to
                 start watching.
               </p>
             )}
