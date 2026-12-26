@@ -48,6 +48,8 @@ const isScalar: AttributeRule = (value): value is AttributeValue =>
 const isBoolean: AttributeRule = (value): value is boolean =>
   typeof value === 'boolean'
 
+const isTrue: AttributeRule = (value): value is true => value === true
+
 const isString = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_STRING_LENGTH
 
@@ -67,7 +69,9 @@ const isEmail: AttributeRule = (value): value is string =>
 // Surveys write through the browser SDK (utils/cio/cio-identify.ts), not here.
 const EXACT_ATTRIBUTES: Record<string, AttributeRule> = {
   email: isEmail,
-  unsubscribed: isBoolean, // unsubscribed.tsx, confirmed.tsx
+  // unsubscribed.tsx. Never false: only the subscribe button in our own emails
+  // takes it back, and Rails tells Customer.io.
+  unsubscribed: isTrue,
   theme_preference: isString, // footer.tsx, app-footer.tsx
   learner_score: isLearnerScore, // feedback-input, lessons/overlays.tsx
   [INTERESTED_IN_LIFETIME_SINCE]: isTimestamp, // pricing/lifetime/upcoming-sale.tsx

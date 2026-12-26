@@ -35,7 +35,6 @@ const YES = "You've confirmed your subscription to emails."
 const NO = "We couldn't confirm that these emails are back on."
 
 test.each([
-  ['all', 'unsubscribed'],
   ['online_presence', 'unsubscribed_from_online_presence'],
   [' Online_Presence', 'unsubscribed_from_online_presence'],
 ])('switches them back on: %p', async (to, field) => {
@@ -47,7 +46,7 @@ test.each([
 test('says nothing until it is saved', async () => {
   let save: (value: unknown) => void = () => {}
   mockIdentify.mockReturnValue(new Promise((resolve) => (save = resolve)))
-  await open('all')
+  await open('online_presence')
   expect(heading()).toBeUndefined()
 
   await act(async () => save({data: {id: 'someone-id'}}))
@@ -56,7 +55,7 @@ test('says nothing until it is saved', async () => {
 
 test('says so when it was not saved', async () => {
   mockIdentify.mockRejectedValue(new Error('502'))
-  await open('all')
+  await open('online_presence')
   expect(heading()).toBe(NO)
 })
 
@@ -67,7 +66,7 @@ describe('when an answer takes long', () => {
   test('says that it did not work, until a late answer says it did', async () => {
     let save: (value: unknown) => void = () => {}
     mockIdentify.mockReturnValue(new Promise((resolve) => (save = resolve)))
-    await open('all')
+    await open('online_presence')
     await act(async () => void jest.advanceTimersByTime(14_000))
     expect(heading()).toBeUndefined()
     await act(async () => void jest.advanceTimersByTime(1_000))
@@ -80,7 +79,9 @@ describe('when an answer takes long', () => {
 
 test('starts again for another list', async () => {
   let page: ReturnType<typeof render>
-  await act(async () => void (page = render(<Confirmed to="all" />)))
+  await act(
+    async () => void (page = render(<Confirmed to="online_presence" />)),
+  )
   expect(heading()).toBe(YES)
   await act(async () => page.rerender(<Confirmed to="genai" />))
   expect(heading()).toBe(NO)
@@ -88,20 +89,31 @@ test('starts again for another list', async () => {
 
 test('says so when the answer has nobody in it', async () => {
   mockIdentify.mockResolvedValue({data: ''})
-  await open('all')
+  await open('online_presence')
   expect(heading()).toBe(NO)
 })
 
-// This page can't tell which of our newsletters somebody had.
-test.each(['genai', 'trazf'])('changes nothing for %s', async (to) => {
+// It can't tell which of our newsletters somebody had. And only the button in
+// our own emails takes back a no to everything, because that needs a click.
+test.each(['all', 'All', 'all-email', 'genai', 'trazf'])(
+  'changes nothing for %s',
+  async (to) => {
+    await open(to)
+    expect(heading()).toBe(NO)
+    expect(mockIdentify).not.toHaveBeenCalled()
+  },
+)
+
+// Signing in wouldn't help them.
+test.each(['all', 'genai'])('asks nobody to sign in for %s', async (to) => {
+  mockVisitor = {loadingSubscriber: false}
   await open(to)
   expect(heading()).toBe(NO)
-  expect(mockIdentify).not.toHaveBeenCalled()
 })
 
 test('asks a visitor without a login to sign in', async () => {
   mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
-  await open('all')
+  await open('online_presence')
   expect(heading()).toBe('Log in to re-subscribe to emails.')
   expect(mockIdentify).not.toHaveBeenCalled()
 })
