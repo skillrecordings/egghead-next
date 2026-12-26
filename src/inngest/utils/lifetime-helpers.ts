@@ -1,4 +1,5 @@
 import Stripe from 'stripe'
+import {logEvent} from '@/utils/structured-log'
 
 const LIFETIME_PRICE_ID = process.env.STRIPE_LIFETIME_MEMBERSHIP_PRICE_ID
 const PRICE_ID_ALLOW_LIST = [LIFETIME_PRICE_ID]
@@ -32,6 +33,21 @@ export function shouldProcessCheckoutSession(checkoutSession: {
   }
 
   return {shouldProcess: true}
+}
+
+/**
+ * Somebody paid for a lifetime membership and doesn't have it. Whoever is told
+ * looks the order up at Stripe, so this never says who it was.
+ */
+export function alertLifetimePurchase(
+  reason: 'no_customer' | 'no_email' | 'job_failed',
+  order: {amountTotal?: number | null; stripeEventId: string},
+) {
+  logEvent('error', 'lifetime_purchase_failed', {
+    reason,
+    amount_total: order.amountTotal,
+    stripe_event_id: order.stripeEventId,
+  })
 }
 
 /**

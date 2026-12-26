@@ -13,6 +13,10 @@ export const LifetimePurchaseEventSchema = z.object({
   priceId: z.string(),
   customerId: z.string(),
   stripeChargeIdentifier: z.string(),
+  /** When the checkout was finished, in seconds. */
+  orderedAt: z.number(),
+  stripeEventId: z.string(),
+  amountTotal: z.number().nullish(),
 })
 
 export type LifetimePurchaseEvent = z.infer<typeof LifetimePurchaseEventSchema>

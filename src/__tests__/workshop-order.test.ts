@@ -375,7 +375,13 @@ describe('the settings', () => {
 describe('other orders', () => {
   test.each([
     ['a membership', {...order, mode: 'subscription'}],
-    ['lifetime', withPrice({id: 'price_lifetime', product: {id: 'prod_life'}})],
+    [
+      'lifetime',
+      {
+        ...withPrice({id: 'price_lifetime', product: {id: 'prod_life'}}),
+        customer: {id: 'cus_1', object: 'customer', email: 'ada@example.com'},
+      },
+    ],
   ])('leaves %s alone', async (_name, given) => {
     mockCheckout.mockResolvedValue(given)
     setting(undefined)

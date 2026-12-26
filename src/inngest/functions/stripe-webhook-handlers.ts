@@ -50,7 +50,7 @@ export const stripeWebhookCheckoutSessionCompleted = inngest.createFunction(
     await processWorkshopOrder(checkoutSession, checkoutSessionEvent.id, step)
 
     // Step 3: Process lifetime purchases (if applicable)
-    await processLifetimePurchase(checkoutSession, step)
+    await processLifetimePurchase(checkoutSession, checkoutSessionEvent, step)
 
     // Return the event data
     return event.data.event.data
