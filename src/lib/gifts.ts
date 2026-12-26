@@ -1,4 +1,5 @@
 import axios from 'axios'
+import {hasRequestId, railsRefusedSignIn} from '@/utils/rails-answer'
 import {logEvent} from '@/utils/structured-log'
 
 const eggAxios = axios.create({
@@ -23,26 +24,26 @@ export async function getGift(
   token: string,
 ): Promise<GiftAnswer> {
   try {
-    const {data} = await eggAxios.get(
+    const {data, status, headers} = await eggAxios.get(
       `/api/v1/gifts/${encodeURIComponent(guid)}`,
       {headers: {authorization: `Bearer ${token}`}},
     )
+    if (!hasRequestId(headers)) return unavailable(status)
     return data && typeof data === 'object' && typeof data.claimed === 'boolean'
       ? {status: 'found', gift: data}
       : {status: 'not-found'}
   } catch (error: unknown) {
     const response = axios.isAxiosError(error) ? error.response : undefined
-    // As in app/user/account-viewer: Rails signs its answers, and refuses a
-    // sign-in with an empty 403. Anything else is something in between.
-    if (
-      response?.headers?.['x-request-id'] &&
-      (response.status === 401 || (response.status === 403 && !response.data))
-    ) {
-      return {status: 'login'}
+    if (railsRefusedSignIn(error)) return {status: 'login'}
+    if (response?.status === 404 && hasRequestId(response.headers)) {
+      return {status: 'not-found'}
     }
-    if (response?.status === 404) return {status: 'not-found'}
-    // Without the gift's address, which is only for the person it's for.
-    logEvent('warn', 'gift.load.failed', {status: response?.status ?? null})
-    return {status: 'unavailable'}
+    return unavailable(response?.status ?? null)
   }
+}
+
+function unavailable(status: number | null): GiftAnswer {
+  // Without the gift's address, which is only for the person it's for.
+  logEvent('warn', 'gift.load.failed', {status})
+  return {status: 'unavailable'}
 }

@@ -120,6 +120,16 @@ test.each<[string, number | null, Answer | 'hang up']>([
     403,
     {status: 403, body: '<html>', headers: {}},
   ],
+  [
+    'a page in front of Rails, with a 200',
+    200,
+    {status: 200, body: '<html>Back soon', headers: {}},
+  ],
+  [
+    'a page in front of Rails, with a 404',
+    404,
+    {status: 404, body: '<html>Back soon', headers: {}},
+  ],
   ['no answer', null, 'hang up'],
 ])('%s: says to try again, not to sign in', async (_name, status, given) => {
   answer = given
