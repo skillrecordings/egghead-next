@@ -98,6 +98,13 @@ function useChoice(ids: string[]) {
 
 const Support = () => <a href="mailto:support@egghead.io">support@egghead.io</a>
 
+const OnlyThisAccount = () => (
+  <p>
+    That's for the account you're signed in with. If another address still gets
+    our emails, please email <Support /> and we'll take it off the list.
+  </p>
+)
+
 const Button: React.FunctionComponent<
   React.PropsWithChildren<{
     saving?: boolean
@@ -130,8 +137,14 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
   )
   const leftBefore = Boolean(viewer?.opted_out)
   const signedIn = Boolean(viewer || authToken || loadingViewer || ownId)
+  // Then this mail can have gone to anybody, so nobody leaves without a click.
+  const forNobody = linkId === null
   // The cookie changes with every mail link, so the one in this link comes first.
-  const visitorId = signedIn ? !leftBefore && ownId : linkId ?? subscriber?.id
+  const visitorId = signedIn
+    ? !leftBefore && ownId
+    : forNobody
+    ? undefined
+    : linkId ?? subscriber?.id
   // Then we never say that it worked.
   const accountMissing = signedIn && !leftBefore && !ownId
 
@@ -155,8 +168,8 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
   // Opening the link is enough to leave a list we know. Mail scanners open
   // links too, so everything else needs the button.
   React.useEffect(() => {
-    if (field) leaveFromLink({[field]: true})
-  }, [field, leaveFromLink])
+    if (field && !forNobody) leaveFromLink({[field]: true})
+  }, [field, forNobody, leaveFromLink])
 
   // The link's own address can still be saved, and here that takes a click.
   const asks = !everything && (list?.leaves ?? 'ask') === 'ask'
@@ -170,11 +183,7 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
     return viewer?.opted_out ? (
       <EmailConfirmation>
         <h1>You're already unsubscribed from all emails.</h1>
-        <p>
-          That's for the account you're signed in with. If another address still
-          gets our emails, please email <Support /> and we'll take it off the
-          list.
-        </p>
+        <OnlyThisAccount />
       </EmailConfirmation>
     ) : (
       <EmailConfirmation>
@@ -183,6 +192,42 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
           Please email <Support /> from the address that gets our emails, and
           we'll take it off the list. You can also{' '}
           <Link href="/login">sign in</Link> and open this page again.
+        </p>
+      </EmailConfirmation>
+    )
+  }
+
+  const everythingButton = (
+    <Button
+      saving={fromButton?.state === 'saving'}
+      whileSaving="Unsubscribing..."
+      onClick={() => leaveFromButton({unsubscribed: true})}
+    >
+      Unsubscribe from all egghead emails
+    </Button>
+  )
+
+  if (forNobody && fromButton?.state === 'saved') {
+    return (
+      <EmailConfirmation>
+        <h1>You've been unsubscribed from all emails.</h1>
+        <OnlyThisAccount />
+      </EmailConfirmation>
+    )
+  }
+
+  if (forNobody && fromButton?.state !== 'failed' && !fromButton?.again) {
+    return (
+      <EmailConfirmation>
+        <h1>We couldn't unsubscribe you here.</h1>
+        <p>
+          This link doesn't tell us which address it was sent to. You can stop
+          all of our emails to the account you're signed in with:
+        </p>
+        {everythingButton}
+        <p>
+          If our emails go to another address, please email <Support /> from
+          that one, and we'll take it off the list.
         </p>
       </EmailConfirmation>
     )
@@ -205,32 +250,25 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
 
   if (
     field &&
+    !forNobody &&
     (!fromLink || (fromLink.state === 'saving' && !fromLink.again))
   ) {
     return <EmailConfirmation>{null}</EmailConfirmation>
   }
 
-  const everythingButton = (
-    <Button
-      saving={fromButton?.state === 'saving'}
-      whileSaving="Unsubscribing..."
-      onClick={() => leaveFromButton({unsubscribed: true})}
-    >
-      Unsubscribe from all egghead emails
-    </Button>
-  )
   const leaves = list?.leaves ?? 'ask'
   const notLeft = fromLink?.state !== 'saved'
 
   // For `ask` the button is the whole answer, so the link can't fail.
   if (
+    forNobody ||
     fromButton?.state === 'failed' ||
     (notLeft && (everything || leaves !== 'ask'))
   ) {
     return (
       <EmailConfirmation>
         <h1>That didn't work. Please try again.</h1>
-        {list && notLeft && leaves !== 'ask' && (
+        {!forNobody && list && notLeft && leaves !== 'ask' && (
           <>
             <Button
               saving={fromLink?.state === 'saving'}

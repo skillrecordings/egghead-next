@@ -10,7 +10,7 @@ let mockToken: string | undefined
 let mockViewerLoading: boolean
 let mockVisitor: {
   subscriber?: {id: string; email?: string}
-  linkId?: string
+  linkId?: string | null
   loadingSubscriber: boolean
 }
 
@@ -606,6 +606,79 @@ describe('when an answer never comes', () => {
     render(<Unsubscribed from="all" />)
     await wait(15_000)
     expect(heading()).toBe(NOBODY)
+  })
+})
+
+// The mail can have gone to anybody then.
+describe('a link with an id that cannot be anybody', () => {
+  const signIn = () => {
+    mockToken = 'token'
+    mockViewer = {opted_out: false, contact_id: 'someone-id'}
+  }
+  beforeEach(() => {
+    mockVisitor = {...mockVisitor, linkId: null}
+  })
+
+  test.each(['all', 'genai', 'course_completions', 'trazf'])(
+    'does nothing for the one in the cookie: %s',
+    (from) => {
+      render(<Unsubscribed from={from} />)
+      expect(heading()).toBe("We couldn't unsubscribe you here.")
+      expect(button()).toBeNull()
+      expect(screen.getByRole('link', {name: 'sign in'})).toBeTruthy()
+      expect(mockIdentify).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each(['all', 'genai', 'course_completions', 'trazf'])(
+    'leaves the one signed in their button: %s',
+    async (from) => {
+      signIn()
+      render(<Unsubscribed from={from} />)
+      expect(heading()).toBe("We couldn't unsubscribe you here.")
+      expect(document.body.textContent).toContain(
+        "This link doesn't tell us which address it was sent to.",
+      )
+      expect(mockIdentify).not.toHaveBeenCalled()
+
+      fireEvent.click(button()!)
+      expect(button()!.disabled).toBe(true)
+      expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
+      await answer(0)
+      expect(heading()).toBe(ALL)
+      expect(document.body.textContent).toContain(
+        "That's for the account you're signed in with.",
+      )
+    },
+  )
+
+  test('can be tried again', async () => {
+    signIn()
+    render(<Unsubscribed from="genai" />)
+    fireEvent.click(button()!)
+    await fail(0)
+    expect(heading()).toBe(TRY_AGAIN)
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(button()!)
+    expect(heading()).toBe(TRY_AGAIN)
+    await answer(1)
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls).toEqual([EVERYTHING, EVERYTHING])
+  })
+
+  test('says that they already are', () => {
+    signIn()
+    mockViewer = {opted_out: true}
+    render(<Unsubscribed from="genai" />)
+    expect(heading()).toBe("You're already unsubscribed from all emails.")
+    expect(button()).toBeNull()
+  })
+
+  test('waits until it knows who is signed in', () => {
+    mockVisitor = {linkId: null, loadingSubscriber: true}
+    render(<Unsubscribed from="all" />)
+    expect(heading()).toBeUndefined()
+    expect(mockIdentify).not.toHaveBeenCalled()
   })
 })
 
