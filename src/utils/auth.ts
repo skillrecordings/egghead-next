@@ -171,7 +171,6 @@ export default class Auth {
         keepCopy(ACCESS_TOKEN_KEY, data.access_token.token)
         keepCopy(EXPIRES_AT_KEY, expiresAt)
         keepCopy(USER_KEY, JSON.stringify(user))
-        keepCopy(VIEWING_AS_USER_KEY, get(user, 'email'))
 
         saveCioIdCookie(user.contact_id)
 
@@ -186,6 +185,8 @@ export default class Auth {
           sameSite: 'lax',
           secure: process.env.NODE_ENV === 'production',
         })
+        // After the token: with this and no token, another tab forgets everything.
+        keepCopy(VIEWING_AS_USER_KEY, get(user, 'email'))
 
         return user
       })
@@ -464,6 +465,7 @@ export default class Auth {
       // If the first look at the account fails, nobody is better than the last person.
       if (cookie.get(ACCESS_TOKEN_KEY) !== accessToken) {
         localStorage.removeItem(USER_KEY)
+        localStorage.removeItem(VIEWING_AS_USER_KEY)
         cookie.remove(EGGHEAD_USER_COOKIE_KEY, {
           domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
           path: '/',
