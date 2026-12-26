@@ -170,7 +170,6 @@ describe('/api/cio/identify/[id]', () => {
     const [[level, , data]] = loggedEvents('cio_identify_attributes_dropped')
     expect(level).toBe('warn')
     expect(data).toEqual({
-      cio_id: 'someone-id',
       dropped_keys: ['pro', 'is_admin', 'created_at'],
     })
   })
@@ -209,7 +208,7 @@ describe('/api/cio/identify/[id]', () => {
 
     expect(putBody()).toEqual({career_chat: 'yes', _update: true})
     const [[, , data]] = loggedEvents('cio_identify_email_rejected')
-    expect(data).toEqual({cio_id: 'someone-id', reason: 'differs'})
+    expect(data).toEqual({reason: 'differs'})
     expect(JSON.stringify(mockedLogEvent.mock.calls)).not.toContain(
       'attacker@example.com',
     )
@@ -250,7 +249,7 @@ describe('/api/cio/identify/[id]', () => {
 
     expect(putBody()).toEqual({unsubscribed: true, _update: true})
     const [[, , data]] = loggedEvents('cio_identify_email_rejected')
-    expect(data).toEqual({cio_id: 'someone-id', reason: 'lookup_failed'})
+    expect(data).toEqual({reason: 'lookup_failed'})
   })
 
   test('a logged-in owner of the contact may change the email', async () => {
@@ -463,7 +462,6 @@ describe('/api/cio/identify/[id]', () => {
     expect(putBody()).toEqual({theme_preference: 'dark', _update: true})
     const [[, , fields]] = loggedEvents('cio_identify_resubscribe_rejected')
     expect(fields).toEqual({
-      cio_id: 'someone-id',
       keys: ['unsubscribed', 'unsubscribed_from_genai'],
     })
     // Nor do we look anybody up for them.

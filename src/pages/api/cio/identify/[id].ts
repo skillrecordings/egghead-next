@@ -167,7 +167,6 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
 
       if (dropped.length > 0) {
         logEvent('warn', 'cio_identify_attributes_dropped', {
-          cio_id: id,
           dropped_keys: dropped,
         })
       }
@@ -184,7 +183,6 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
       if (resubscribeKeys.length > 0 && !(await ownsContact())) {
         for (const key of resubscribeKeys) delete attributes[key]
         logEvent('warn', 'cio_identify_resubscribe_rejected', {
-          cio_id: id,
           keys: resubscribeKeys,
         })
       }
@@ -204,7 +202,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         )
         if (!allowed) {
           delete attributes.email
-          logEvent('warn', 'cio_identify_email_rejected', {cio_id: id, reason})
+          logEvent('warn', 'cio_identify_email_rejected', {reason})
         }
       }
 
