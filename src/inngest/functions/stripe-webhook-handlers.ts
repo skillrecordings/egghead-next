@@ -3,9 +3,12 @@ import {STRIPE_WEBHOOK_EVENT} from '@/inngest/events/stripe-webhook'
 import {
   validateEnvironment,
   retrieveCheckoutSession,
-  processSpecificProductPurchase,
   processLifetimePurchase,
 } from '@/inngest/utils/stripe-webhook-utils'
+import {
+  alertWorkshopPurchase,
+  processWorkshopOrder,
+} from '@/inngest/utils/workshop-order'
 
 /**
  * Processes a checkout session and handles different purchase types
@@ -14,6 +17,16 @@ export const stripeWebhookCheckoutSessionCompleted = inngest.createFunction(
   {
     id: `stripe-webhook-checkout.session.completed`,
     name: 'Stripe Webhook checkout.session.completed',
+    onFailure: async ({event}) => {
+      const stripeEvent = event.data.event.data.event
+      const order = stripeEvent.data.object
+      // There's nothing to do here for a membership.
+      if (order.mode === 'subscription') return
+      alertWorkshopPurchase('job_failed', {
+        amountTotal: order.amount_total,
+        stripeEventId: stripeEvent.id,
+      })
+    },
   },
   {
     event: STRIPE_WEBHOOK_EVENT,
@@ -33,8 +46,8 @@ export const stripeWebhookCheckoutSessionCompleted = inngest.createFunction(
       async () => retrieveCheckoutSession(checkoutSessionId),
     )
 
-    // Step 2: Process specific product purchases (if applicable)
-    await processSpecificProductPurchase(checkoutSession, step)
+    // Step 2: Process workshop orders (if applicable)
+    await processWorkshopOrder(checkoutSession, checkoutSessionEvent.id, step)
 
     // Step 3: Process lifetime purchases (if applicable)
     await processLifetimePurchase(checkoutSession, step)

@@ -4,14 +4,20 @@ import {
   SpecificProductPurchaseEventSchema,
 } from '@/inngest/events/specific-product-purchase'
 import {inngest} from '@/inngest/inngest.server'
+import {alertWorkshopPurchase} from '@/inngest/utils/workshop-order'
 import {sendAnEmail} from '@/utils/send-an-email'
 import {format} from 'date-fns'
 import {NonRetriableError} from 'inngest'
+
+// The address is no good, or refused our mail before. Trying again won't help.
+const POSTMARK_REFUSALS = [300, 406]
 
 export const sendSpecificProductEmail = inngest.createFunction(
   {
     id: `send-specific-product-email`,
     name: 'Send Specific Product Email',
+    onFailure: async ({event}) =>
+      alertWorkshopPurchase('email_failed', event.data.event.data),
   },
   {
     event: SPECIFIC_PRODUCT_PURCHASE_EVENT,
@@ -53,7 +59,7 @@ We will share the recording after the event and follow up with a summary of all 
     const sendEmail = await step.run(
       'send the specific product email',
       async () => {
-        return await sendAnEmail({
+        const answer = await sendAnEmail({
           Component: SpecificProductEmail,
           componentProps: {
             customerName,
@@ -72,6 +78,12 @@ We will share the recording after the event and follow up with a summary of all 
           type: 'transactional',
           From: 'egghead Support <support@egghead.io>',
         })
+        // Without its message, which can have the address in it.
+        const code = answer?.ErrorCode
+        if (POSTMARK_REFUSALS.includes(code))
+          throw new NonRetriableError(`Postmark answered ${code}`)
+        if (code !== 0) throw new Error(`Postmark answered ${code}`)
+        return answer
       },
     )
 

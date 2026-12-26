@@ -6,16 +6,7 @@ import {
   shouldProcessCheckoutSession,
   isLifetimePurchase,
 } from '@/inngest/utils/lifetime-helpers'
-import {
-  containsSpecificProduct,
-  getSpecificProductName,
-  WORKSHOP_FLAG_KEYS,
-} from '@/inngest/utils/specific-product-helpers'
 import {LIFETIME_PURCHASE_EVENT} from '@/inngest/events/lifetime-purchase'
-import {SPECIFIC_PRODUCT_PURCHASE_EVENT} from '@/inngest/events/specific-product-purchase'
-import {getFeatureFlag} from '@/lib/feature-flags'
-import {LiveWorkshopSchema} from '@/types'
-import {z} from 'zod'
 const LIFETIME_PRICE_ID = process.env.STRIPE_LIFETIME_MEMBERSHIP_PRICE_ID
 
 /**
@@ -28,100 +19,6 @@ export const retrieveCustomer = async (
     return await stripe.customers.retrieve(customer)
   }
   return customer
-}
-
-/**
- * Handles the processing of specific product purchases
- */
-export const handleSpecificProductPurchase = async (
-  checkoutSession: Stripe.Checkout.Session,
-  step: any,
-) => {
-  const checkoutSessionId = checkoutSession.id
-  const customerId = getCustomerId(checkoutSession.customer, checkoutSession)
-  const priceId = checkoutSession.line_items?.data[0]?.price?.id || ''
-
-  // Get the purchased product ID from the checkout session.
-  const purchasedProduct = checkoutSession.line_items?.data[0]?.price?.product
-  let purchasedProductId: string | undefined
-  if (typeof purchasedProduct === 'string') {
-    purchasedProductId = purchasedProduct
-  } else if (purchasedProduct && 'id' in purchasedProduct) {
-    purchasedProductId = purchasedProduct.id
-  }
-
-  if (!purchasedProductId) {
-    console.warn('No product ID found in checkout session')
-    return
-  }
-
-  // Fetch all feature flags concurrently.
-  const workshopFlags = await Promise.all(
-    WORKSHOP_FLAG_KEYS.map((key) => getFeatureFlag(key, 'workshop')),
-  )
-
-  let selectedWorkshop: z.infer<typeof LiveWorkshopSchema> | null = null
-
-  // Iterate to find the first valid and matching workshop.
-  for (const flagData of workshopFlags) {
-    const parsedWorkshop = LiveWorkshopSchema.safeParse(flagData)
-    // Check if the workshop data is valid AND its product ID matches the purchased one.
-    if (
-      parsedWorkshop.success &&
-      parsedWorkshop.data?.productId === purchasedProductId
-    ) {
-      selectedWorkshop = parsedWorkshop.data
-      break // Found our match, no need to check the others.
-    }
-  }
-
-  if (!selectedWorkshop) {
-    console.warn(
-      'No matching and valid workshop found for the purchased product.',
-    )
-    return
-  }
-
-  const productId = selectedWorkshop.productId
-
-  // Step 1: Retrieve charge ID
-  const chargeId = await step.run(
-    'retrieve charge id for specific product',
-    async () => retrieveChargeId(checkoutSession.payment_intent),
-  )
-
-  // Step 2: Get customer details
-  const customer = await step.run('get customer details', async () =>
-    retrieveCustomer(checkoutSession.customer),
-  )
-
-  // Step 3: Extract customer email and name
-  const {customerEmail, customerName} = getCustomerDetails(
-    customer,
-    checkoutSession,
-  )
-
-  // Step 4: Get product name
-  const productName = await step.run('get product name', async () => {
-    const product = await stripe.products.retrieve(productId)
-    return product.name || ''
-  })
-
-  // Step 5: Send the specific product purchase event
-  await step.sendEvent('trigger specific product purchase event', {
-    name: SPECIFIC_PRODUCT_PURCHASE_EVENT,
-    data: {
-      provider: 'stripe' as const,
-      checkoutSessionId,
-      productId,
-      productName,
-      priceId,
-      customerId,
-      stripeChargeIdentifier: chargeId,
-      customerEmail,
-      customerName,
-    },
-  })
 }
 
 /**
@@ -205,23 +102,6 @@ export const validateEnvironment = () => {
     throw new NonRetriableError(
       'process.env.STRIPE_LIFETIME_MEMBERSHIP_PRICE_ID is not set',
     )
-  }
-}
-
-/**
- * Processes specific product purchases if applicable
- */
-export const processSpecificProductPurchase = async (
-  checkoutSession: Stripe.Checkout.Session,
-  step: any,
-) => {
-  const hasSpecificProduct = await step.run(
-    'check for specific product',
-    async () => containsSpecificProduct(checkoutSession),
-  )
-
-  if (hasSpecificProduct) {
-    await handleSpecificProductPurchase(checkoutSession, step)
   }
 }
 

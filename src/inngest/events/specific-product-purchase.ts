@@ -16,10 +16,11 @@ export const SpecificProductPurchaseEventSchema = z.object({
   priceId: z.string(),
   customerId: z.string(),
   stripeChargeIdentifier: z.string(),
-  customerEmail: z.string().email({
-    message: 'Invalid email address format',
-  }),
+  // Postmark knows better than we do which addresses it can send to.
+  customerEmail: z.string().min(1),
   customerName: z.string().optional(),
+  stripeEventId: z.string().optional(),
+  amountTotal: z.number().nullish(),
 })
 
 export type SpecificProductPurchaseEvent = z.infer<
