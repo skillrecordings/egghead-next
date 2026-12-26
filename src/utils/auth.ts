@@ -347,7 +347,11 @@ export default class Auth {
     }
 
     const token = cookie.get(ACCESS_TOKEN_KEY)
-    if (!token) return false
+    if (!token) {
+      // Closing the browser ends viewing as somebody, but only takes the token.
+      if (localStorage.getItem(VIEWING_AS_USER_KEY)) this.clearLocalStorage()
+      return false
+    }
 
     const storedExpiration = localStorage.getItem(EXPIRES_AT_KEY) || '0'
     const expiresAt = JSON.parse(storedExpiration)
