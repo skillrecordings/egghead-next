@@ -138,7 +138,7 @@ async function updateDiscordRolesForEggheadUser({
 }
 
 // discord.js itself gives servers that don't answer 15 seconds.
-const BOT_LIMIT_MS = 20_000
+const BOT_LIMIT_MS = 30_000
 
 /**
  * Logging in is done before Discord has sent our server's roles and channels.
@@ -164,6 +164,13 @@ async function logBotIn(client: Client) {
   }
 }
 
+// A request that fails has its address in the message, and that has the member's
+// Discord id. An answer we got can have somebody's data in it.
+const messageForLog = (error: any) =>
+  error?.body || error?.response
+    ? undefined
+    : error?.message?.replace(/https?:\/\/[^\s"]+/g, '[url]')
+
 /** They are connected, whether this works or not. */
 async function greet(client: Client, discordMember: GuildMember) {
   try {
@@ -174,7 +181,7 @@ async function greet(client: Client, discordMember: GuildMember) {
   } catch (error: any) {
     logEvent('warn', 'discord.greeting_failed', {
       status: error?.httpStatus,
-      error: error?.message,
+      error: messageForLog(error),
     })
   }
 }
@@ -261,8 +268,7 @@ const discord = async (req: NextApiRequest, res: NextApiResponse) => {
       logEvent('error', 'discord.connect_failed', {
         step,
         status: error?.statusCode ?? error?.httpStatus,
-        // An answer we got can have somebody's data in it.
-        error: error?.body ? undefined : error?.message,
+        error: messageForLog(error),
       })
       res.status(500).json(error)
     } finally {

@@ -144,13 +144,42 @@ test('a greeting that fails: they are connected all the same', async () => {
   expect(mockDestroy).toHaveBeenCalledTimes(1)
 })
 
+test.each([
+  [
+    'request to https://discord.com/api/v7/guilds/1/members/ada failed, reason: ECONNRESET',
+    'request to [url] failed, reason: ECONNRESET',
+  ],
+  [
+    'Unexpected token < in JSON in "https://discord.com/api/users/ada"',
+    'Unexpected token < in JSON in "[url]"',
+  ],
+])('keeps addresses out of the log: %s', async (message, logged) => {
+  mockAddRole.mockRejectedValueOnce(new Error(message))
+  expect((await connect()).status).toBe(500)
+  mockSay.mockRejectedValueOnce(new Error(message))
+  expect((await connect()).status).toBe(200)
+  expect(mockLogEvent.mock.calls).toEqual([
+    ['error', 'discord.connect_failed', {step: 'role', error: logged}],
+    ['warn', 'discord.greeting_failed', {error: logged}],
+  ])
+})
+
+test('keeps what an answer said out of the log', async () => {
+  const error = new Error('"{id: ada..." is not valid JSON in "https://a.b/c"')
+  mockAddRole.mockRejectedValueOnce(Object.assign(error, {response: {}}))
+  expect((await connect()).status).toBe(500)
+  expect(mockLogEvent.mock.calls).toEqual([
+    ['error', 'discord.connect_failed', {step: 'role'}],
+  ])
+})
+
 test('a bot that never gets ready', async () => {
   mockReady = false
   const later = global.setTimeout
   const timer = jest
     .spyOn(global, 'setTimeout')
     .mockImplementation(((run: () => void, ms?: number) =>
-      later(run, ms === 20_000 ? 100 : ms)) as typeof setTimeout)
+      later(run, ms === 30_000 ? 100 : ms)) as typeof setTimeout)
   const {status} = await connect()
   timer.mockRestore()
 
