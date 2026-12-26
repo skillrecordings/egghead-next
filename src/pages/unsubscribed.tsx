@@ -176,7 +176,12 @@ const Unsubscribe: React.FunctionComponent<{
   const [back, putBack] = useChoice(first)
   // They've said here that they want them. Only another opened link counts then.
   const [takenBack] = React.useState(() => takenBackBy(address))
-  const wantsThem = people.some((id) => id === takenBack)
+  // Unless they've left everything since, or somebody else has signed in. With
+  // a slow account we don't know yet, so nothing is saved then either.
+  const wantsThem =
+    !leftBefore &&
+    (!ownId || ownId === takenBack) &&
+    people.some((id) => id === takenBack)
 
   React.useEffect(() => {
     const timer = setTimeout(() => setWaitedLongEnough(true), LONGEST_WAIT_MS)
@@ -271,6 +276,11 @@ const Unsubscribe: React.FunctionComponent<{
         </p>
       </EmailConfirmation>
     )
+  }
+
+  // The account can still say that they've left everything.
+  if (wantsThem && loadingViewer && !viewer) {
+    return <EmailConfirmation>{null}</EmailConfirmation>
   }
 
   if (isBack || wantsThem) {

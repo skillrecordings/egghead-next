@@ -234,6 +234,7 @@ describe('a link in a newsletter', () => {
       expect(heading()).toBe(AGAIN)
       unmount()
       mockIdentify.mockClear()
+      answers = []
     }
 
     test('a reload changes nothing', async () => {
@@ -258,6 +259,76 @@ describe('a link in a newsletter', () => {
       change()
       render(<Unsubscribed from="genai" />)
       expect(mockIdentify).toHaveBeenCalledTimes(1)
+    })
+
+    // All of these know who the link was for, too.
+    describe('with an id in the link', () => {
+      const signIn = (id: string, opted_out = false) => {
+        mockToken = 'token'
+        mockViewer = {opted_out, contact_id: id}
+        mockVisitor = {
+          subscriber: {id, email: `${id}@example.com`},
+          linkId: 'someone-id',
+          loadingSubscriber: false,
+        }
+      }
+      beforeEach(async () => {
+        signIn('someone-id')
+        await takeBack()
+      })
+
+      test('a reload changes nothing', () => {
+        render(<Unsubscribed from="genai" />)
+        expect(heading()).toBe(AGAIN)
+        expect(mockIdentify).not.toHaveBeenCalled()
+      })
+
+      test('promises nothing to somebody who has left everything since', async () => {
+        signIn('someone-id', true)
+        render(<Unsubscribed from="genai" />)
+        expect(heading()).not.toBe(AGAIN)
+        await answer(0)
+        expect(heading()).toBe(NO_MORE)
+      })
+
+      test('is not for the next one signed in', async () => {
+        signIn('next-id')
+        render(<Unsubscribed from="genai" />)
+        expect(heading()).not.toBe(AGAIN)
+        expect(mockIdentify.mock.calls[0]).toEqual([
+          'next-id',
+          {unsubscribed_from_genai: true},
+        ])
+        await answer(0, {data: {id: 'next-id'}})
+        await answer(1)
+        expect(heading()).toBe(NO_MORE)
+      })
+
+      test.each([
+        ['who it is', {id: 'someone-id'}],
+        ['if they left', {id: 'someone-id', email: 'someone@example.com'}],
+      ])('waits for the account to say %s', async (_, subscriber) => {
+        jest.useFakeTimers()
+        try {
+          mockViewer = undefined
+          mockViewerLoading = true
+          mockVisitor = {...mockVisitor, subscriber}
+          const {rerender} = render(<Unsubscribed from="genai" />)
+          expect(heading()).toBeUndefined()
+          // Also when it takes very long.
+          act(() => void jest.advanceTimersByTime(20_000))
+          expect(heading()).not.toBe(AGAIN)
+          expect(mockIdentify).not.toHaveBeenCalled()
+
+          // It's asked for twice, and once is enough.
+          signIn('someone-id')
+          rerender(<Unsubscribed from="genai" />)
+          expect(heading()).toBe(AGAIN)
+          expect(mockIdentify).not.toHaveBeenCalled()
+        } finally {
+          jest.useRealTimers()
+        }
+      })
     })
 
     // It's the same address when the link is opened once more.
