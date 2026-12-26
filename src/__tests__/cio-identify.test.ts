@@ -141,7 +141,7 @@ describe('/api/cio/identify/[id]', () => {
 
   test('accepts every attribute shape the repo sends', async () => {
     const attributes = {
-      unsubscribed_from_genai: true,
+      unsubscribed_from_online_presence: true,
       theme_preference: 'dark',
       learner_score: 120,
       interested_in_lifetime_since: 1793059200,
@@ -268,6 +268,189 @@ describe('/api/cio/identify/[id]', () => {
     )
     expect(mockCioGet).not.toHaveBeenCalled()
     expect(putBody()).toEqual({email: 'changed@example.com', _update: true})
+  })
+
+  describe('leaving a list that stands for our newsletters', () => {
+    const TOPICS = 'cio_subscription_preferences.topics.'
+    const leave = {unsubscribed_from_genai: true}
+    const OFF = {
+      ...leave,
+      [`${TOPICS}topic_5`]: false,
+      [`${TOPICS}topic_6`]: false,
+      _update: true,
+    }
+    const signedIn = {cookie: `${ACCESS_TOKEN_KEY}=good-token`}
+    const profile = (customer: Record<string, unknown>) =>
+      mockCioGet.mockResolvedValue({data: {customer}})
+    const topics = (stored: Record<string, unknown>) =>
+      profile({
+        attributes: {
+          cio_subscription_preferences: JSON.stringify({topics: stored}),
+        },
+      })
+    const asOwner = () =>
+      mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
+
+    test('switches their topics off in the same write', async () => {
+      topics({topic_5: false, topic_8: false})
+      const res = await call('someone-id', leave)
+
+      expect(res.statusCode).toBe(200)
+      expect(putBody()).toEqual(OFF)
+      // Whoever has the link mustn't learn what this person got from us.
+      expect(res.body).toEqual({id: 'someone-id'})
+      expect(loggedEvents('cio_identify_newsletters_switched')).toEqual([
+        [
+          'info',
+          expect.anything(),
+          {list: 'genai', on: false, signed_in: false},
+        ],
+      ])
+    })
+
+    test('says so when that was not saved', async () => {
+      mockPut.mockRejectedValue(new Error('timeout'))
+      const res = await call('someone-id', leave)
+
+      expect(res.statusCode).toBe(502)
+      expect(loggedEvents('cio_identify_newsletters_switched')).toEqual([])
+    })
+
+    test.each([
+      ['nothing stored', {}, ['topic_5', 'topic_6']],
+      ['both on', {topic_5: true, topic_6: true}, ['topic_5', 'topic_6']],
+      ['one off', {topic_5: false, topic_6: true}, ['topic_6']],
+      ['both off', {topic_5: false, topic_6: false}, []],
+      ['off, as text', {topic_5: 'false', topic_6: 'true'}, ['topic_6']],
+    ])('tells the owner what it switched off: %s', async (_, stored, was) => {
+      asOwner()
+      topics(stored)
+      const res = await call('someone-id', leave, signedIn)
+
+      expect(res.body).toEqual({id: 'someone-id', newsletter_topics: was})
+      expect(putBody()).toEqual(OFF)
+    })
+
+    test('switches them off when it cannot read what was on', async () => {
+      asOwner()
+      mockCioGet.mockRejectedValue(new Error('timeout for someone-id'))
+      const res = await call('someone-id', leave, signedIn)
+
+      expect(putBody()).toEqual(OFF)
+      expect(res.body).toEqual({id: 'someone-id', newsletter_topics: []})
+      expect(loggedEvents('cio_identify_topics_unknown')).toEqual([
+        ['warn', expect.anything(), {reason: 'status_none'}],
+      ])
+    })
+
+    test.each(['{"topics":', 'null', {topics: {topic_5: false}}])(
+      'offers nothing back when it cannot read what was on: %j',
+      async (cio_subscription_preferences) => {
+        asOwner()
+        profile({attributes: {cio_subscription_preferences}})
+        const res = await call('someone-id', leave, signedIn)
+
+        expect(putBody()).toEqual(OFF)
+        expect(res.body).toEqual({id: 'someone-id', newsletter_topics: []})
+        expect(loggedEvents('cio_identify_topics_unknown')).toHaveLength(1)
+      },
+    )
+
+    test('switches them off for somebody who gets our mails, also as text', async () => {
+      profile({unsubscribed: 'false', attributes: {unsubscribed: 'false'}})
+      await call('someone-id', leave)
+      expect(putBody()).toEqual(OFF)
+      expect(loggedEvents('cio_identify_topics_unknown')).toEqual([])
+    })
+
+    test('does not tell somebody else who is signed in', async () => {
+      mockEggGet.mockResolvedValue({data: {contact_id: 'my-own-id'}})
+      const res = await call('someone-id', leave, signedIn)
+
+      expect(putBody()).toEqual(OFF)
+      expect(res.body).toEqual({id: 'someone-id'})
+    })
+
+    // Their topics count again if they ever come back.
+    test.each([
+      {unsubscribed: true, attributes: {}},
+      {unsubscribed: 'true', attributes: {}},
+      {unsubscribed: 'false', attributes: {unsubscribed: 'true'}},
+    ])(
+      'leaves the topics of somebody who gets none of our mails: %j',
+      async (customer) => {
+        profile(customer)
+        const res = await call('someone-id', leave)
+
+        expect(res.statusCode).toBe(200)
+        expect(putBody()).toEqual({...leave, _update: true})
+      },
+    )
+
+    test.each(['online_presence', 'onboarding', 'trazf'])(
+      'leaves them alone for another list: %s',
+      async (name) => {
+        const field = `unsubscribed_from_${name}`
+        await call('someone-id', {
+          [field]: true,
+          newsletter_topics: ['topic_5'],
+        })
+
+        expect(Object.keys(putBody()).join()).not.toContain('topic')
+        expect(mockCioGet).not.toHaveBeenCalled()
+      },
+    )
+
+    test('the owner gets back what they ask for, and only newsletters', async () => {
+      asOwner()
+      const res = await call(
+        'someone-id',
+        {
+          unsubscribed_from_genai: false,
+          newsletter_topics: ['topic_6', 'topic_8', 5],
+        },
+        signedIn,
+      )
+
+      expect(res).toMatchObject({statusCode: 200, body: {id: 'someone-id'}})
+      expect(putBody()).toEqual({
+        unsubscribed_from_genai: false,
+        [`${TOPICS}topic_6`]: true,
+        _update: true,
+      })
+      expect(loggedEvents('cio_identify_newsletters_switched')).toEqual([
+        ['info', expect.anything(), {list: 'genai', on: true, signed_in: true}],
+      ])
+    })
+
+    test.each([{}, signedIn])(
+      'nobody else can switch them on: %j',
+      async (visitor) => {
+        mockEggGet.mockResolvedValue({data: {contact_id: 'my-own-id'}})
+        const res = await call(
+          'someone-id',
+          {
+            unsubscribed_from_genai: false,
+            newsletter_topics: ['topic_5'],
+            [`${TOPICS}topic_5`]: true,
+          },
+          visitor,
+        )
+
+        expect(res.statusCode).toBe(502)
+        expect(putBody()).toEqual({_update: true})
+      },
+    )
+
+    test('a browser cannot name the topics itself', async () => {
+      asOwner()
+      await call(
+        'someone-id',
+        {[`${TOPICS}topic_5`]: true, newsletter_topics: ['topic_5']},
+        signedIn,
+      )
+      expect(putBody()).toEqual({_update: true})
+    })
   })
 
   test('cookie-only callers cannot re-subscribe someone', async () => {

@@ -6,7 +6,7 @@ import {withSSRLogging} from '@/lib/logging'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import useCio, {cioIdentify} from '@/hooks/use-cio'
 import {useViewer} from '@/context/viewer-context'
-import {unsubscribeList} from '@/lib/unsubscribe-lists'
+import {isEverything, unsubscribeList} from '@/lib/unsubscribe-lists'
 import Link from 'next/link'
 
 const tracer = getTracer('lesson-page')
@@ -29,24 +29,34 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
   },
 )
 
-type OptOut = 'saving' | 'saved' | 'failed'
+type Choice = {
+  subscriberId: string
+  state: 'saving' | 'saved' | 'failed'
+  attempt: number
+  /** What this visit switched off. Only somebody signed in hears it. */
+  topics?: string[]
+}
 
-function useOptOut(subscriberId?: string) {
-  const [state, setState] = React.useState<OptOut>()
+function useChoice(subscriberId?: string) {
+  const [choice, setChoice] = React.useState<Choice>()
   const attempt = React.useRef(0)
 
-  const optOut = React.useCallback(
-    (field: string) => {
+  const save = React.useCallback(
+    (attributes: Record<string, unknown>) => {
       if (!subscriberId) return
       const mine = ++attempt.current
-      const settle = (result: OptOut) => {
-        if (mine === attempt.current) setState(result)
+      const settle = (state: Choice['state'], topics?: string[]) => {
+        if (mine === attempt.current)
+          setChoice({subscriberId, state, attempt: mine, topics})
       }
-      setState('saving')
+      settle('saving')
       const timer = setTimeout(() => settle('failed'), LONGEST_WAIT_MS)
-      cioIdentify(subscriberId, {[field]: true})
+      cioIdentify(subscriberId, attributes)
         .then(
-          (response) => settle(response?.data?.id ? 'saved' : 'failed'),
+          (response) =>
+            response?.data?.id
+              ? settle('saved', response.data.newsletter_topics)
+              : settle('failed'),
           () => settle('failed'),
         )
         .finally(() => clearTimeout(timer))
@@ -54,21 +64,41 @@ function useOptOut(subscriberId?: string) {
     [subscriberId],
   )
 
-  return [state, optOut] as const
+  // An answer about one person says nothing about the next.
+  const current = choice?.subscriberId === subscriberId ? choice : undefined
+  return [current, save] as const
 }
 
 const Support = () => <a href="mailto:support@egghead.io">support@egghead.io</a>
+
+const Button: React.FunctionComponent<
+  React.PropsWithChildren<{
+    saving?: boolean
+    whileSaving: string
+    onClick: () => void
+  }>
+> = ({saving, whileSaving, onClick, children}) => (
+  <button
+    type="button"
+    className="px-5 py-3 font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-60"
+    disabled={saving}
+    onClick={onClick}
+  >
+    {saving ? whileSaving : children}
+  </button>
+)
 
 const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
   const {subscriber, loadingSubscriber} = useCio()
   const {viewer, loading: loadingViewer} = useViewer()
   const subscriberId = subscriber?.id
-  const everything = from.trim().toLowerCase() === 'all'
+  const everything = isEverything(from)
   const list = unsubscribeList(from)
   const field = everything ? 'unsubscribed' : list?.field
 
-  const [fromLink, optOutFromLink] = useOptOut(subscriberId)
-  const [fromButton, optOutFromButton] = useOptOut(subscriberId)
+  const [fromLink, leaveFromLink] = useChoice(subscriberId)
+  const [fromButton, leaveFromButton] = useChoice(subscriberId)
+  const [back, putBack] = useChoice(subscriberId)
   const [waitedLongEnough, setWaitedLongEnough] = React.useState(false)
 
   React.useEffect(() => {
@@ -79,10 +109,13 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
   // Opening the link is enough to leave a list we know. Mail scanners open
   // links too, so everything else needs the button.
   React.useEffect(() => {
-    if (field) optOutFromLink(field)
-  }, [field, optOutFromLink])
+    if (field) leaveFromLink({[field]: true})
+  }, [field, leaveFromLink])
 
-  if (fromButton === 'saved' || (everything && fromLink === 'saved')) {
+  if (
+    fromButton?.state === 'saved' ||
+    (everything && fromLink?.state === 'saved')
+  ) {
     return (
       <EmailConfirmation>
         <h1>You've been unsubscribed from all emails.</h1>
@@ -121,42 +154,112 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
     )
   }
 
-  if (field && (!fromLink || fromLink === 'saving')) {
+  if (
+    field &&
+    (!fromLink || (fromLink.state === 'saving' && fromLink.attempt === 1))
+  ) {
     return <EmailConfirmation>{null}</EmailConfirmation>
   }
 
   const everythingButton = (
-    <button
-      type="button"
-      className="px-5 py-3 font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-60"
-      disabled={fromButton === 'saving'}
-      onClick={() => optOutFromButton('unsubscribed')}
+    <Button
+      saving={fromButton?.state === 'saving'}
+      whileSaving="Unsubscribing..."
+      onClick={() => leaveFromButton({unsubscribed: true})}
     >
-      {fromButton === 'saving'
-        ? 'Unsubscribing...'
-        : 'Unsubscribe from all egghead emails'}
-    </button>
+      Unsubscribe from all egghead emails
+    </Button>
   )
+  const leaves = list?.leaves ?? 'ask'
+  const notLeft = fromLink?.state !== 'saved'
 
-  if (fromLink === 'failed' || fromButton === 'failed') {
+  // For `ask` the button is the whole answer, so the link can't fail.
+  if (
+    fromButton?.state === 'failed' ||
+    (notLeft && (everything || leaves !== 'ask'))
+  ) {
     return (
       <EmailConfirmation>
         <h1>That didn't work. Please try again.</h1>
+        {list && notLeft && leaves !== 'ask' && (
+          <>
+            <Button
+              saving={fromLink?.state === 'saving'}
+              whileSaving="Trying again..."
+              onClick={() => leaveFromLink({[list.field]: true})}
+            >
+              Try again
+            </Button>
+            <p>You can also stop all of our emails:</p>
+          </>
+        )}
+        {everythingButton}
+        <p>
+          If it keeps failing, please email <Support /> and we'll do it for you.
+        </p>
+      </EmailConfirmation>
+    )
+  }
+
+  if (list && leaves === 'newsletters') {
+    if (back?.state === 'saved') {
+      return (
+        <EmailConfirmation>
+          <h1>You'll get our newsletters and announcements again.</h1>
+          <p>You can unsubscribe at any time.</p>
+        </EmailConfirmation>
+      )
+    }
+
+    const topics = fromLink?.topics ?? []
+    return (
+      <EmailConfirmation>
+        <h1>
+          {back?.state === 'failed'
+            ? "We couldn't confirm that your newsletters are back on."
+            : "You won't get our newsletters and announcements any more."}
+        </h1>
+        {topics.length > 0 && back?.state !== 'failed' ? (
+          <p>
+            If this was a mistake, you can{' '}
+            <button
+              type="button"
+              className="font-medium text-blue-500 underline dark:text-blue-300"
+              disabled={back?.state === 'saving'}
+              onClick={() =>
+                putBack({[list.field]: false, newsletter_topics: topics})
+              }
+            >
+              get them again
+            </button>
+            . If you need additional support, please email <Support />.
+          </p>
+        ) : back?.state === 'failed' ? (
+          <p>
+            Please email <Support /> and we'll check.
+          </p>
+        ) : (
+          <p>
+            If this was a mistake, or you need additional support, please email{' '}
+            <Support />.
+          </p>
+        )}
+        <p>You can also stop all of our emails:</p>
         {everythingButton}
       </EmailConfirmation>
     )
   }
 
-  if (list?.oneClick) {
+  if (list && leaves === 'list') {
     return (
       <EmailConfirmation>
-        <h1>You've been unsubscribed from {from} emails.</h1>
+        <h1>You've been unsubscribed from {list.name} emails.</h1>
         <p>
           If this was a mistake{' '}
-          <Link href={`/confirmed?to=${from}`}>click here</Link>. If you need
-          additional support, please email <Support />.
+          <Link href={`/confirmed?to=${list.name}`}>click here</Link>. If you
+          need additional support, please email <Support />.
         </p>
-        <p>You can also stop all of them:</p>
+        <p>You can also stop all of our emails:</p>
         {everythingButton}
       </EmailConfirmation>
     )

@@ -4,10 +4,15 @@ import getTracer from '@/utils/honeycomb-tracer'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
-import {isUnsubscribeListField} from '@/lib/unsubscribe-lists'
+import {listOfField} from '@/lib/unsubscribe-lists'
 import {inngest} from '@/inngest/inngest.server'
 import {SEND_SLACK_MESSAGE_EVENT} from '@/inngest/events/send-slack-message'
 import {existingCioEmail} from '@/utils/cio/existing-cio-email'
+import {
+  isNewsletterTopic,
+  topicAttributes,
+  topicsToSwitchOff,
+} from '@/utils/cio/newsletter-topics'
 import {reportCioApiError} from '@/utils/cio/report-cio-api-error'
 import {INTERESTED_IN_LIFETIME_SINCE} from '@/utils/cio/subscriber-attributes'
 import {
@@ -81,7 +86,7 @@ function ruleFor(key: string): AttributeRule | undefined {
   if (Object.prototype.hasOwnProperty.call(EXACT_ATTRIBUTES, key)) {
     return EXACT_ATTRIBUTES[key]
   }
-  if (isUnsubscribeListField(key)) return isBoolean // unsubscribed/confirmed
+  if (listOfField(key)) return isBoolean // unsubscribed/confirmed
   return PATTERN_ATTRIBUTES.find(([pattern]) => pattern.test(key))?.[1]
 }
 
@@ -154,7 +159,10 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
       if (!process.env.CUSTOMER_IO_APPLICATION_API_KEY)
         throw new Error('No CIO Secret Key Found')
 
-      const {attributes, dropped} = sanitizeAttributes(req.body)
+      // Only for somebody who switches a list back on: see below.
+      const {newsletter_topics: topicsBack, ...body}: Record<string, unknown> =
+        typeof req.body === 'object' && req.body ? req.body : {}
+      const {attributes, dropped} = sanitizeAttributes(body)
 
       if (dropped.length > 0) {
         logEvent('warn', 'cio_identify_attributes_dropped', {
@@ -192,6 +200,26 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         }
       }
 
+      // Which topics a list stands for is ours to say, never the browser's.
+      const newsletters = Object.keys(attributes)
+        .map(listOfField)
+        .find((list) => list?.leaves === 'newsletters')
+      const leaving = newsletters && attributes[newsletters.field] === true
+      let topics: Record<string, boolean> = {}
+      let wasOn: string[] | undefined
+      if (newsletters && leaving) {
+        const [found, isOwner] = await Promise.all([
+          topicsToSwitchOff(id),
+          ownsContact(),
+        ])
+        topics = topicAttributes(found.switchOff, false)
+        // What somebody gets from us is only for themselves to know.
+        if (isOwner) wasOn = found.wasOn
+      } else if (newsletters && Array.isArray(topicsBack)) {
+        // Only the owner gets here: anybody else's list was dropped above.
+        topics = topicAttributes(topicsBack.filter(isNewsletterTopic), true)
+      }
+
       const headers = {
         'content-type': 'application/json',
         Authorization: `Basic ${ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS}`,
@@ -202,7 +230,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           `https://track.customer.io/api/v1/customers/${encodeURIComponent(
             id,
           )}`,
-          {...attributes, _update: true},
+          {...attributes, ...topics, _update: true},
           {headers},
         )
         .then(
@@ -210,16 +238,32 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           () => false,
         )
 
-      // /unsubscribed tells people it worked, so it has to know when it didn't.
-      const optOuts = Object.entries(req.body ?? {}).filter(
-        ([key, value]) => isUnsubscribeKey(key) && value === true,
+      // /unsubscribed and /confirmed tell people it worked, so they have to know
+      // when it didn't.
+      const notSaved = Object.keys(body).filter(
+        (key) =>
+          isUnsubscribeKey(key) &&
+          typeof body[key] === 'boolean' &&
+          (!saved || !(key in attributes)),
       )
-      if (optOuts.some(([key]) => !saved || !(key in attributes))) {
-        logEvent('error', 'cio_identify_opt_out_not_saved', {
-          reason: saved ? 'unknown_list' : 'write_failed',
-        })
+      if (notSaved.length > 0) {
+        logEvent(
+          'error',
+          notSaved.some((key) => body[key])
+            ? 'cio_identify_opt_out_not_saved'
+            : 'cio_identify_opt_in_not_saved',
+          {reason: saved ? 'not_allowed' : 'write_failed'},
+        )
         res.status(502).end()
         return
+      }
+
+      if (newsletters && Object.keys(topics).length > 0) {
+        logEvent('info', 'cio_identify_newsletters_switched', {
+          list: newsletters.name,
+          on: !leaving,
+          signed_in: await ownsContact(),
+        })
       }
 
       const cioCookie = serverCookie.serialize(CIO_IDENTIFIER_KEY, id, {
@@ -232,7 +276,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
       // Write-only: never read the customer back. Anyone can call this with
       // any id (email links identify visitors without a login), so returning
       // attributes here would leak them.
-      res.status(200).json({id})
+      res.status(200).json(wasOn ? {id, newsletter_topics: wasOn} : {id})
     } catch (error: any) {
       if (error.response?.status !== 404) {
         await reportCioApiError(error)

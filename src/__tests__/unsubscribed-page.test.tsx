@@ -40,7 +40,8 @@ beforeEach(() => {
 })
 
 const heading = () => screen.queryByRole('heading')?.textContent
-const button = () => screen.queryByRole('button') as HTMLButtonElement | null
+const button = (name: string | RegExp = /unsubscrib/i) =>
+  screen.queryByRole('button', {name}) as HTMLButtonElement | null
 const answer = (index: number, value: unknown = SAVED) =>
   act(async () => answers[index].save(value))
 const fail = (index: number) =>
@@ -52,17 +53,20 @@ const ASK = 'Do you want to stop all egghead emails?'
 const NOBODY = "We couldn't unsubscribe you here."
 
 describe('a link for everything', () => {
-  test.each(['all', 'All'])('says so once it is saved: %s', async (from) => {
-    render(<Unsubscribed from={from} />)
-    expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
-    expect(heading()).toBeUndefined()
+  test.each(['all', 'All', 'all-email'])(
+    'says so once it is saved: %s',
+    async (from) => {
+      render(<Unsubscribed from={from} />)
+      expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
+      expect(heading()).toBeUndefined()
 
-    await answer(0)
-    expect(heading()).toBe(ALL)
-    // /confirmed can't undo an opt-out from everything.
-    expect(screen.queryByRole('link', {name: 'click here'})).toBeNull()
-    expect(button()).toBeNull()
-  })
+      await answer(0)
+      expect(heading()).toBe(ALL)
+      // /confirmed can't undo an opt-out from everything.
+      expect(screen.queryByRole('link', {name: 'click here'})).toBeNull()
+      expect(button()).toBeNull()
+    },
+  )
 
   test('can be tried again', async () => {
     render(<Unsubscribed from="all" />)
@@ -93,7 +97,7 @@ describe('a link for everything', () => {
 
 describe('a link for a list you leave with one click', () => {
   test('says so once it is saved, with a way back', async () => {
-    render(<Unsubscribed from="Online_Presence" />)
+    render(<Unsubscribed from=" Online_Presence" />)
     expect(mockIdentify.mock.calls).toEqual([
       ['someone-id', {unsubscribed_from_online_presence: true}],
     ])
@@ -101,11 +105,11 @@ describe('a link for a list you leave with one click', () => {
 
     await answer(0)
     expect(heading()).toBe(
-      "You've been unsubscribed from Online_Presence emails.",
+      "You've been unsubscribed from online_presence emails.",
     )
     expect(
       screen.getByRole('link', {name: 'click here'}).getAttribute('href'),
-    ).toBe('/confirmed?to=Online_Presence')
+    ).toBe('/confirmed?to=online_presence')
   })
 
   test('can go on to everything', async () => {
@@ -119,19 +123,127 @@ describe('a link for a list you leave with one click', () => {
     expect(mockIdentify.mock.calls[1]).toEqual(EVERYTHING)
   })
 
-  test('says that it did not work', async () => {
+  test('can be tried again, or go on to everything', async () => {
     render(<Unsubscribed from="online_presence" />)
     await fail(0)
     expect(heading()).toBe(TRY_AGAIN)
+    expect(screen.getByRole('link', {name: 'support@egghead.io'})).toBeTruthy()
+
+    fireEvent.click(button('Try again')!)
+    expect(mockIdentify.mock.calls[1]).toEqual(mockIdentify.mock.calls[0])
+    expect(heading()).toBe(TRY_AGAIN)
+    expect(button('Trying again...')!.disabled).toBe(true)
+    await fail(1)
+
+    fireEvent.click(button('Try again')!)
+    await answer(2)
+    expect(heading()).toMatch(/online_presence/)
+
+    // They left the list, so only everything is left to try again.
+    fireEvent.click(button()!)
+    await fail(3)
+    expect(heading()).toBe(TRY_AGAIN)
+    expect(button('Try again')).toBeNull()
+    fireEvent.click(button()!)
+    await answer(4)
+    expect(heading()).toBe(ALL)
   })
 })
 
-test('for another list it offers to leave everything', async () => {
-  render(<Unsubscribed from="genai" />)
-  expect(mockIdentify.mock.calls).toEqual([
-    ['someone-id', {unsubscribed_from_genai: true}],
-  ])
+describe('a link in a newsletter', () => {
+  const NO_MORE = "You won't get our newsletters and announcements any more."
+  const LEFT = ['someone-id', {unsubscribed_from_genai: true}]
+  const owner = (topics: string[]) => ({
+    data: {id: 'someone-id', newsletter_topics: topics},
+  })
+
+  test('says what it stops once it is saved', async () => {
+    render(<Unsubscribed from="genai" />)
+    expect(mockIdentify.mock.calls).toEqual([LEFT])
+    expect(heading()).toBeUndefined()
+
+    await answer(0)
+    expect(heading()).toBe(NO_MORE)
+    // Only somebody signed in can switch them back on.
+    expect(button('get them again')).toBeNull()
+    expect(screen.getByRole('link', {name: 'support@egghead.io'})).toBeTruthy()
+
+    fireEvent.click(button()!)
+    await answer(1)
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls[1]).toEqual(EVERYTHING)
+  })
+
+  test('can be tried again', async () => {
+    render(<Unsubscribed from="genai" />)
+    await fail(0)
+    expect(heading()).toBe(TRY_AGAIN)
+    fireEvent.click(button('Try again')!)
+    await answer(1)
+
+    expect(heading()).toBe(NO_MORE)
+    expect(mockIdentify.mock.calls).toEqual([LEFT, LEFT])
+  })
+
+  test('puts back what it switched off', async () => {
+    render(<Unsubscribed from="genai" />)
+    await answer(0, owner(['topic_6']))
+    fireEvent.click(button('get them again')!)
+    expect(heading()).toBe(NO_MORE)
+    expect(button('get them again')!.disabled).toBe(true)
+    await answer(1)
+
+    expect(heading()).toBe(
+      "You'll get our newsletters and announcements again.",
+    )
+    expect(mockIdentify.mock.calls[1]).toEqual([
+      'someone-id',
+      {unsubscribed_from_genai: false, newsletter_topics: ['topic_6']},
+    ])
+  })
+
+  test('says so when it could not put them back', async () => {
+    render(<Unsubscribed from="genai" />)
+    await answer(0, owner(['topic_5', 'topic_6']))
+    fireEvent.click(button('get them again')!)
+    await fail(1)
+
+    // It can have worked, with only the answer lost.
+    expect(heading()).toBe(
+      "We couldn't confirm that your newsletters are back on.",
+    )
+    expect(button('get them again')).toBeNull()
+    expect(screen.getByRole('link', {name: 'support@egghead.io'})).toBeTruthy()
+  })
+
+  test('has nothing to put back when they were off before', async () => {
+    render(<Unsubscribed from="genai" />)
+    await answer(0, owner([]))
+    expect(heading()).toBe(NO_MORE)
+    expect(button('get them again')).toBeNull()
+  })
+})
+
+test('an answer about one person says nothing about the next', async () => {
+  const {rerender} = render(<Unsubscribed from="trazf" />)
+  fireEvent.click(button()!)
   await answer(0)
+  expect(heading()).toBe(ALL)
+
+  mockVisitor = {subscriber: {id: 'next-id'}, loadingSubscriber: false}
+  rerender(<Unsubscribed from="trazf" />)
+  expect(heading()).toBe(ASK)
+})
+
+test.each([
+  ['course_completions', 'course_completions'],
+  ['unsubscribe_onboarding', 'onboarding'],
+])('for another list it offers to leave everything: %s', async (from, name) => {
+  render(<Unsubscribed from={from} />)
+  expect(mockIdentify.mock.calls).toEqual([
+    ['someone-id', {[`unsubscribed_from_${name}`]: true}],
+  ])
+  await (name === 'onboarding' ? fail(0) : answer(0))
   expect(heading()).toBe(ASK)
 
   fireEvent.click(button()!)
