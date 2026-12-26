@@ -6,12 +6,28 @@ import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import isEmpty from 'lodash/isEmpty'
 import {isRunningPlan} from '@/utils/running-plan'
+import {openBillingPage, openCancelPage, pastDueCancel} from '../billing-portal'
 import {
   assertOwnsStripeCustomer,
   viewerStripeCustomers,
 } from '../stripe-ownership'
 
 export const subscriptionDetailsRouter = router({
+  /** The page can be old by the time they press Cancel, so this reads Stripe again. */
+  cancelPastDue: baseProcedure
+    .input(z.object({stripeCustomerId: stripeCustomerIdSchema}))
+    .mutation(async ({input: {stripeCustomerId}, ctx}) => {
+      const viewer = await viewerStripeCustomers(ctx?.userToken)
+      assertOwnsStripeCustomer(viewer, stripeCustomerId)
+
+      const {url} = await stripeRequest(async () => {
+        const {data} = await stripe.subscriptions.list({
+          customer: stripeCustomerId,
+        })
+        return openCancelPage(stripeCustomerId, data)
+      })
+      return {url}
+    }),
   forStripeCustomerId: baseProcedure
     .input(
       z.object({
@@ -25,11 +41,12 @@ export const subscriptionDetailsRouter = router({
       const viewer = await viewerStripeCustomers(ctx?.userToken)
       assertOwnsStripeCustomer(viewer, stripeCustomerId)
 
+      const subscriptions = await stripeRequest(() =>
+        stripe.subscriptions.list({customer: stripeCustomerId}),
+      )
+
       const session = await stripeRequest(() =>
-        stripe.billingPortal.sessions.create({
-          customer: stripeCustomerId,
-          return_url: `${process.env.NEXT_PUBLIC_DEPLOYMENT_URL}/user/membership`,
-        }),
+        openBillingPage(stripeCustomerId, subscriptions.data),
       )
 
       if (!session) throw new Error(`no session loaded for ${stripeCustomerId}`)
@@ -41,10 +58,6 @@ export const subscriptionDetailsRouter = router({
       )) as Stripe.Customer
 
       const balance = customer?.balance
-
-      const subscriptions = await stripe.subscriptions.list({
-        customer: stripeCustomerId,
-      })
 
       // Newest first. An unfinished checkout never hides the plan they have.
       const subscription =
@@ -100,6 +113,7 @@ export const subscriptionDetailsRouter = router({
 
         return {
           portalUrl: session.url,
+          pastDueCancel: pastDueCancel(subscriptions.data),
           billingScheme,
           subscription,
           price: accuratePrice,

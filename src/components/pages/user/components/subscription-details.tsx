@@ -6,7 +6,11 @@ import {format} from 'date-fns'
 import {recur} from '@/utils/recur'
 import {useAccount} from '@/hooks/use-account'
 import {trpc} from '@/app/_trpc/client'
-import {PastDueEndingNotice, PastDueNotice} from './past-due-notice'
+import {
+  CancelPastDue,
+  PastDueEndingNotice,
+  PastDueNotice,
+} from './past-due-notice'
 
 type SubscriptionDetailsProps = {
   stripeCustomerId: string
@@ -77,14 +81,26 @@ const SubscriptionDetails: React.FunctionComponent<
   )
 
   if (status === 'loading' || !subscriptionData) return null
+  const {pastDueCancel} = subscriptionData
   switch (true) {
-    case paymentFailed:
+    // With several plans, one that is fine can't hide the one that isn't.
+    case paymentFailed || pastDueCancel === 'support':
       return (
         <div>
-          {isSetToEnd ? <PastDueEndingNotice /> : <PastDueNotice />}
+          {isSetToEnd && pastDueCancel !== 'support' ? (
+            <PastDueEndingNotice />
+          ) : (
+            <PastDueNotice cancel={pastDueCancel} />
+          )}
           <SubscriptionPortalLink
             subscriptionPortalUrl={subscriptionData.portalUrl}
           />
+          {pastDueCancel === 'here' && (
+            <CancelPastDue
+              stripeCustomerId={stripeCustomerId}
+              team={account.capacity > 1}
+            />
+          )}
           {isTeamAccountOwner && <TeamMembersLink />}
         </div>
       )

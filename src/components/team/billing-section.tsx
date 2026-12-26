@@ -8,6 +8,7 @@ import {Stripe} from 'stripe'
 import {trpc} from '@/app/_trpc/client'
 import {isRunningPlan} from '@/utils/running-plan'
 import {
+  CancelPastDue,
   PastDueEndingNotice,
   PastDueNotice,
 } from '@/components/pages/user/components/past-due-notice'
@@ -93,6 +94,7 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
     isRunningPlan(subscriptionData.subscription) &&
     !subscriptionData.subscription?.canceled_at
   const paymentFailed = subscriptionData.subscription?.status === 'past_due'
+  const {pastDueCancel} = subscriptionData
 
   // If it is too early in the billing period or if the subscription was just
   // created, there may not be an upcoming invoice generated yet. In that case,
@@ -162,9 +164,13 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
           </a>
         </span>
       </div>
-      {paymentFailed && (
+      {(paymentFailed || pastDueCancel === 'support') && (
         <div role="alert">
-          {activeSubscription ? <PastDueNotice /> : <PastDueEndingNotice />}
+          {activeSubscription || pastDueCancel === 'support' ? (
+            <PastDueNotice cancel={pastDueCancel} />
+          ) : (
+            <PastDueEndingNotice />
+          )}
         </div>
       )}
       {status === 'success' && (
@@ -242,6 +248,9 @@ const BillingSection = ({stripeCustomerId}: {stripeCustomerId: string}) => {
             </div>
           </div>
         </div>
+      )}
+      {pastDueCancel === 'here' && (
+        <CancelPastDue stripeCustomerId={stripeCustomerId} team />
       )}
     </>
   )
