@@ -12,6 +12,7 @@ import {
   StripeWebhookEventSchema,
 } from '@/inngest/events/stripe-webhook'
 import invariant from 'tiny-invariant'
+import {logEvent} from '@/utils/structured-log'
 
 const mixpanel = Mixpanel.init(process.env.NEXT_PUBLIC_MIXPANEL_TOKEN || '')
 
@@ -239,6 +240,16 @@ const stripeWebhookHandler = async (
           const message = await processAcceptedEvent(event)
           res.status(200).send(message)
         } catch (processError: any) {
+          if (event.type === handledEvents.CHECKOUT_SESSION_COMPLETED) {
+            // Our jobs may not have this order yet. Stripe sends it again,
+            // for up to three days. The jobs for it can run twice.
+            logEvent('error', 'stripe_checkout_not_handed_over', {
+              stripe_event_id: event.id,
+              reason: processError?.name,
+            })
+            res.status(500).send('Try again')
+            return
+          }
           console.error(
             `Error processing Stripe event ${event.type} [${event.id}]:`,
             processError,

@@ -12,12 +12,12 @@ export type StripeWebhook = {
 // Define a schema for customer_details to ensure it's properly typed
 const CustomerDetailsSchema = z
   .object({
-    email: z.string().email().optional(),
-    name: z.string().optional(),
+    email: z.string().nullish(),
+    name: z.string().nullish(),
     address: z.any().optional(),
-    phone: z.string().nullable().optional(),
-    tax_exempt: z.string().optional(),
-    tax_ids: z.array(z.any()).optional(),
+    phone: z.string().nullish(),
+    tax_exempt: z.string().nullish(),
+    tax_ids: z.array(z.any()).nullish(),
   })
   .passthrough()
 
@@ -34,15 +34,15 @@ export const StripeWebhookEventSchema = z
           id: z.string(),
           plan: z.any().optional(),
           customer: z.string().nullable(),
-          customer_details: CustomerDetailsSchema.optional(),
+          customer_details: CustomerDetailsSchema.nullish(),
           current_period_start: z.number().optional(),
           current_period_end: z.number().optional(),
           // Add other common fields that might be needed
           line_items: z.any().optional(),
-          amount_total: z.number().optional(),
+          amount_total: z.number().nullish(),
           payment_intent: z.any().optional(),
           mode: z.string().optional(),
-          status: z.string().optional(),
+          status: z.string().nullish(),
         })
         .passthrough(), // Allow any other properties
       previous_attributes: z.any(),
