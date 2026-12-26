@@ -56,12 +56,13 @@ const DiscordPage: React.FC<React.PropsWithChildren<LoginRequiredParams>> = ({
   )
 }
 
-const HeaderImage: React.FC<React.PropsWithChildren<{viewer: Viewer}>> = ({
+const HeaderImage: React.FC<React.PropsWithChildren<{viewer?: Viewer}>> = ({
   viewer,
 }) => {
-  const avatar = viewer.avatar_url.includes('gravatar')
+  // The page shows before the viewer has loaded.
+  const avatar = viewer?.avatar_url?.includes('gravatar')
     ? null
-    : viewer.avatar_url
+    : viewer?.avatar_url
 
   return (
     <div
@@ -74,7 +75,7 @@ const HeaderImage: React.FC<React.PropsWithChildren<{viewer: Viewer}>> = ({
         <div
           className={`rounded-full absolute -bottom-3 right-5 mr-0.5 overflow-hidden flex`}
         >
-          <Image src={avatar} alt={viewer.name} width={24} height={24} />
+          <Image src={avatar} alt={viewer?.name ?? ''} width={24} height={24} />
         </div>
       )}
       <div
