@@ -294,6 +294,35 @@ describe('Auth.refreshUser', () => {
       expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('co_member')
     })
 
+    test('is only marked once the new token is there', async () => {
+      let token: string | undefined
+      const setItem = localStorage.setItem
+      const spy = jest
+        .spyOn(localStorage, 'setItem')
+        .mockImplementation((key, value) => {
+          if (key === VIEWING_AS_USER_KEY && value === member.email) {
+            token = mockCookieStore.get(ACCESS_TOKEN_KEY)
+          }
+          setItem(key, value)
+        })
+      await view(new Auth())
+      spy.mockRestore()
+
+      expect(token).toBe('members')
+      expect(localStorage.getItem(VIEWING_AS_USER_KEY)).toBe(member.email)
+    })
+
+    test('is over when somebody signs in', async () => {
+      const auth = new Auth()
+      await view(auth)
+      mockHttp.get.mockResolvedValue({status: 200, data: {id: 1}})
+
+      await auth.setSession('staffs-new', '7200')
+
+      expect(auth.getLocalUser()).toEqual({id: 1})
+      expect(localStorage.getItem(VIEWING_AS_USER_KEY)).toBeNull()
+    })
+
     test('leaves nothing of them after half an hour', async () => {
       const auth = new Auth()
       await view(auth)
