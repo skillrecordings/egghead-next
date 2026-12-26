@@ -23,6 +23,7 @@ function open(address: string): OneTimeAddress {
   delete window.__oneTimeAddress
   delete window.__signInReturn
   delete window.__mailLinkId
+  window.sessionStorage.clear()
   document.head.innerHTML = ''
   window.history.replaceState(null, '', address)
   const page: OneTimeAddress = require('@/utils/one-time-address')
@@ -149,6 +150,19 @@ describe('an email link', () => {
     expect(search()).not.toBe(first)
     open(`/unsubscribed${first}`)
     expect(window.location.search).toBe(first)
+  })
+
+  it('does not keep it once it has been picked up', () => {
+    const page = open('/pricing?a=1&cio_id=abc')
+    expect(window.sessionStorage).toHaveLength(1)
+    expect(page.mailLinkId()).toBe('abc')
+    expect(window.sessionStorage).toHaveLength(0)
+  })
+
+  it('is no reason to keep anything without an id', () => {
+    const page = open('/pricing?cio_id=')
+    expect(window.sessionStorage).toHaveLength(0)
+    expect(page.mailLinkId()).toBe('')
   })
 
   it('keeps what the router saved with the address', () => {
@@ -288,12 +302,16 @@ describe('trackers', () => {
     'https://egghead.io/courses/one?show-as-user=a%40example.com',
     'https://egghead.io/confirm?email=a%40example.com',
     'https://egghead.io/pricing?cio_id=abc',
+    'https://egghead.io/pricing?_cio_id=abc&cio_id=abc',
+    'https://egghead.io/login?next=%2Fpricing%3Fcio_id%3Dabc',
   ])('forget a saved %s, and nothing else', (address) => {
     open('/pricing')
     const {forgetSignInAddress} = require('@/lib/posthog-client')
     const saved: Record<string, any> = {
       $initial_person_info: {u: address},
-      $client_session_props: {props: {u: 'https://egghead.io/pricing'}},
+      $client_session_props: {
+        props: {u: 'https://egghead.io/pricing?_cio_id=abc&utm_source=x'},
+      },
     }
     const unregister = jest.fn()
     forgetSignInAddress({get_property: (key: string) => saved[key], unregister})

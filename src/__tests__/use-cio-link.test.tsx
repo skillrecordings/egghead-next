@@ -110,6 +110,42 @@ describe('a reload', () => {
   })
 })
 
+// A slow phone, or a script of ours that didn't load.
+describe('a reload before our own code has started', () => {
+  const start = (address: string) => {
+    window.history.replaceState(null, '', address)
+    window.eval(ONE_TIME_ADDRESS_SCRIPT)
+    // What the page itself knew is gone.
+    delete window.__mailLinkId
+    return window.location.search
+  }
+
+  test('still knows the id of an unsubscribe link', async () => {
+    const page = start('/unsubscribed?from=genai&cio_id=link-id')
+    expect(await open(page)).toBe('someone-id link-id')
+    expect(mockSaveId).toHaveBeenCalledWith('link-id')
+    expect(await open(page)).toBe('someone-id link-id')
+  })
+
+  test('knows the one of each link', async () => {
+    const one = start('/unsubscribed?from=genai&cio_id=link-id')
+    const two = start('/unsubscribed?from=genai&cio_id=other')
+    expect(await open(one)).toBe('someone-id link-id')
+    expect(await open(two)).toBe('someone-id other')
+  })
+
+  test('saves the id of any other link, once', async () => {
+    start('/pricing?a=1&cio_id=link-id')
+    await open('?a=2', '/pricing')
+    expect(mockSaveId).not.toHaveBeenCalled()
+    await open('?a=1', '/pricing')
+    expect(mockSaveId.mock.calls).toEqual([['link-id']])
+    await open('?a=1', '/pricing')
+    expect(mockSaveId).toHaveBeenCalledTimes(1)
+    expect(window.sessionStorage).toHaveLength(0)
+  })
+})
+
 test('passes the id on only to the unsubscribe page', async () => {
   expect(await open('?cio_id=link-id', '/pricing')).toBe('someone-id undefined')
   expect(await openLink('?a=1&cio_id=link-id', '/pricing')).toBe('?a=1')
