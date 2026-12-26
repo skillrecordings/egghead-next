@@ -446,6 +446,7 @@ describe('Auth.setSession cookie readback', () => {
     'if the account cannot be loaded, the last person is only kept for the same login: %s',
     async (token, user) => {
       seedSession('old-fixture')
+      mockCookieStore.set(CIO_IDENTIFIER_KEY, 'co_from_a_link')
       mockHttp.get.mockRejectedValue(new Error('Network Error'))
       const auth = new Auth()
 
@@ -453,6 +454,11 @@ describe('Auth.setSession cookie readback', () => {
 
       expect(auth.getAuthToken()).toBe(token)
       expect(auth.getLocalUser()).toEqual(user)
+      expect(mockCookieStore.get(EGGHEAD_USER_COOKIE_KEY)).toBe(
+        user && JSON.stringify(user),
+      )
+      // An email link can have set this one.
+      expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('co_from_a_link')
     },
   )
 
