@@ -455,7 +455,7 @@ describe('/api/cio/identify/[id]', () => {
 
   test('cookie-only callers cannot re-subscribe someone', async () => {
     await call('someone-id', {
-      unsubscribed: false,
+      unsubscribed_from_online_presence: false,
       unsubscribed_from_genai: false,
       theme_preference: 'dark',
     })
@@ -464,22 +464,57 @@ describe('/api/cio/identify/[id]', () => {
     const [[, , fields]] = loggedEvents('cio_identify_resubscribe_rejected')
     expect(fields).toEqual({
       cio_id: 'someone-id',
-      keys: ['unsubscribed', 'unsubscribed_from_genai'],
+      keys: ['unsubscribed_from_online_presence', 'unsubscribed_from_genai'],
     })
     // Nor do we look anybody up for them.
     expect(mockCioGet).not.toHaveBeenCalled()
   })
+
+  // Only the button in our own emails does, and Rails tells Customer.io.
+  test.each([{}, {cookie: `${ACCESS_TOKEN_KEY}=good-token`}])(
+    'nobody takes back a no to everything here: %j',
+    async (visitor) => {
+      mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
+      for (const value of [false, 'false', 0, null]) {
+        mockPut.mockClear()
+        const res = await call('someone-id', {unsubscribed: value}, visitor)
+        expect(putBody()).toEqual({_update: true})
+        if (value === false) expect(res.statusCode).toBe(502)
+      }
+    },
+  )
+
+  test.each([
+    {unsubscribed: true, attributes: {}},
+    {unsubscribed: 'false', attributes: {unsubscribed: 'true'}},
+  ])(
+    'the owner hears that one list brings no mail after a no to everything: %j',
+    async (customer) => {
+      mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
+      mockCioGet.mockResolvedValue({data: {customer}})
+      const res = await call(
+        'someone-id',
+        {unsubscribed_from_online_presence: false},
+        {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
+      )
+      expect(res.statusCode).toBe(502)
+      expect(putBody()).toEqual({_update: true})
+    },
+  )
 
   test('the logged-in owner may re-subscribe', async () => {
     mockEggGet.mockResolvedValue({data: {contact_id: 'someone-id'}})
 
     await call(
       'someone-id',
-      {unsubscribed: false},
+      {unsubscribed_from_online_presence: false},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
-    expect(putBody()).toEqual({unsubscribed: false, _update: true})
+    expect(putBody()).toEqual({
+      unsubscribed_from_online_presence: false,
+      _update: true,
+    })
   })
 
   // The unsubscribe button of Gmail and other mail apps switches off only this.
@@ -498,9 +533,8 @@ describe('/api/cio/identify/[id]', () => {
     )
 
     test.each([
-      [{unsubscribed: false}, false],
       [{unsubscribed_from_online_presence: false}, false],
-      [{unsubscribed: false}, 'false'],
+      [{unsubscribed_from_online_presence: false}, 'false'],
       [{unsubscribed_from_genai: false, newsletter_topics: ['topic_5']}, false],
     ])('hears that %j did not work', async (body, email) => {
       preferences({channels: {email}})
@@ -517,7 +551,11 @@ describe('/api/cio/identify/[id]', () => {
     test('is an error when the write failed as well', async () => {
       preferences({channels: {email: false}})
       mockPut.mockRejectedValue(new Error('timeout'))
-      await call('someone-id', {unsubscribed: false}, {cookie})
+      await call(
+        'someone-id',
+        {unsubscribed_from_online_presence: false},
+        {cookie},
+      )
       expect(loggedEvents('cio_identify_opt_in_not_saved')).toEqual([
         ['error', expect.anything(), {reason: 'write_failed'}],
       ])
@@ -552,16 +590,30 @@ describe('/api/cio/identify/[id]', () => {
       {topics: {topic_5: false}},
     ])('does not stop somebody with %j', async (stored) => {
       preferences(stored)
-      const res = await call('someone-id', {unsubscribed: false}, {cookie})
+      const res = await call(
+        'someone-id',
+        {unsubscribed_from_online_presence: false},
+        {cookie},
+      )
       expect(res.statusCode).toBe(200)
-      expect(putBody()).toEqual({unsubscribed: false, _update: true})
+      expect(putBody()).toEqual({
+        unsubscribed_from_online_presence: false,
+        _update: true,
+      })
     })
 
     test('does not stop anybody when we cannot tell', async () => {
       mockCioGet.mockRejectedValue(new Error('timeout for someone-id'))
-      const res = await call('someone-id', {unsubscribed: false}, {cookie})
+      const res = await call(
+        'someone-id',
+        {unsubscribed_from_online_presence: false},
+        {cookie},
+      )
       expect(res.statusCode).toBe(200)
-      expect(putBody()).toEqual({unsubscribed: false, _update: true})
+      expect(putBody()).toEqual({
+        unsubscribed_from_online_presence: false,
+        _update: true,
+      })
     })
   })
 
@@ -570,7 +622,7 @@ describe('/api/cio/identify/[id]', () => {
 
     await call(
       'someone-id',
-      {unsubscribed: false},
+      {unsubscribed_from_online_presence: false},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
@@ -582,13 +634,13 @@ describe('/api/cio/identify/[id]', () => {
 
     await call(
       'someone-id',
-      {unsubscribed: false, email: 'changed@example.com'},
+      {unsubscribed_from_genai: false, email: 'changed@example.com'},
       {cookie: `${ACCESS_TOKEN_KEY}=good-token`},
     )
 
     expect(mockEggGet).toHaveBeenCalledTimes(1)
     expect(putBody()).toEqual({
-      unsubscribed: false,
+      unsubscribed_from_genai: false,
       email: 'changed@example.com',
       _update: true,
     })
