@@ -3,34 +3,58 @@ import {Suspense} from 'react'
 
 import {format, fromUnixTime} from 'date-fns'
 import {MailIcon, Receipt} from 'lucide-react'
-import Stripe from 'stripe'
 import Image from 'next/image'
+import {useRouter} from 'next/router'
 import {InvoiceCustomText} from '@/components/workshop/shared/invoices/invoice-custom-text'
 import {InvoicePrintButton} from '@/components/workshop/shared/invoices/invoice-print-button'
 import {Button} from '@/ui'
+import type {WorkshopInvoiceDetails} from '@/lib/workshop-invoice'
+
+const TryAgain = () => {
+  const router = useRouter()
+  return (
+    <main className="container flex flex-col items-center gap-5 px-5 py-24 text-center">
+      <h1 className="text-2xl font-bold">We couldn't load your invoice.</h1>
+      <p className="max-w-lg">
+        That's a problem on our side, not with your link. Please try again in a
+        minute. If it keeps happening, email{' '}
+        <a href="mailto:support@egghead.io" className="underline">
+          support@egghead.io
+        </a>{' '}
+        and we'll help.
+      </p>
+      <button
+        type="button"
+        onClick={() => router.reload()}
+        className="rounded-md bg-blue-600 px-5 py-3 font-medium text-white transition-colors hover:bg-blue-700"
+      >
+        Try again
+      </button>
+    </main>
+  )
+}
 
 export const WorkshopInvoice = ({
-  charge,
-  productName,
+  invoice,
 }: {
-  charge: Stripe.Charge
-  productName: string
+  invoice: WorkshopInvoiceDetails | null
 }) => {
-  const customer = charge.billing_details as Stripe.Charge.BillingDetails
+  if (!invoice) return <TryAgain />
+  const {productName} = invoice
   const formatUsd = (amount: number) => {
     return Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
     }).format(amount)
   }
-  const created = fromUnixTime(charge.created)
+  const created = fromUnixTime(invoice.created)
   const date = format(created, 'MMMM d, y')
-  const amount = charge.amount / 100
+  const amount = invoice.amount / 100
 
   const emailData = `mailto:?subject=${encodeURIComponent(
     `Invoice for ${productName}`,
   )}&body=${encodeURIComponent(
-    `Invoice for ${productName} purchase: ${process.env.NEXT_PUBLIC_URL}/workshop/invoice/${charge.id}`,
+    `Invoice for ${productName} purchase: ${process.env.NEXT_PUBLIC_URL}/workshop/invoice/${invoice.id}`,
   )}`
 
   return (
@@ -52,10 +76,10 @@ export const WorkshopInvoice = ({
                 </a>
               </Button>
             )}
-            {charge.receipt_url && (
+            {invoice.receiptUrl && (
               <Button asChild variant="secondary">
                 <a
-                  href={charge.receipt_url}
+                  href={invoice.receiptUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -97,27 +121,20 @@ export const WorkshopInvoice = ({
             <div className="grid grid-cols-3 gap-5 pb-52">
               <div className="col-span-2">
                 <p className="mb-2 text-2xl font-bold">Invoice</p>
-                Invoice ID: <strong>{charge.id}</strong>
+                Invoice ID: <strong>{invoice.id}</strong>
                 <br />
                 Created: <strong>{date}</strong>
                 <br />
-                Status:{' '}
-                <strong>
-                  {charge.status === 'succeeded'
-                    ? charge.refunded
-                      ? 'Refunded'
-                      : 'Paid'
-                    : 'Pending'}
-                </strong>
+                Status: <strong>{invoice.status}</strong>
               </div>
               <div className="pt-12">
                 <h2 className="mb-2 text-xs uppercase text-gray-500">
                   Invoice For
                 </h2>
                 <div>
-                  {customer.name}
+                  {invoice.customerName}
                   <br />
-                  {customer.email}
+                  {invoice.customerEmail}
                 </div>
                 <Suspense>
                   <InvoiceCustomText />
@@ -140,13 +157,15 @@ export const WorkshopInvoice = ({
                 <tr className="table-row">
                   <td>{productName}</td>
                   <td>
-                    {charge.currency.toUpperCase()} {formatUsd(amount)}
+                    {invoice.currency.toUpperCase()} {formatUsd(amount)}
                   </td>
                   <td>1</td>
                   <td className="text-right">
                     {amount === null
-                      ? `${charge.currency.toUpperCase()} 0.00`
-                      : `${charge.currency.toUpperCase()} ${formatUsd(amount)}`}
+                      ? `${invoice.currency.toUpperCase()} 0.00`
+                      : `${invoice.currency.toUpperCase()} ${formatUsd(
+                          amount,
+                        )}`}
                   </td>
                 </tr>
               </tbody>
@@ -155,7 +174,7 @@ export const WorkshopInvoice = ({
               <div>
                 <span className="mr-3">Total</span>
                 <strong className="text-lg">
-                  {charge.currency.toUpperCase()} {formatUsd(amount)}
+                  {invoice.currency.toUpperCase()} {formatUsd(amount)}
                 </strong>
               </div>
             </div>
