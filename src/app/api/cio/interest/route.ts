@@ -1,14 +1,11 @@
 import {NextResponse, type NextRequest} from 'next/server'
 import {ipAddress} from '@vercel/functions'
-import axios from 'axios'
 import {Ratelimit} from '@upstash/ratelimit'
 import {kv} from '@vercel/kv'
 import {z} from 'zod'
-import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
-import {existingCioEmail} from '@/utils/cio/existing-cio-email'
+import {CUSTOMER_IO_INTEREST_EVENT} from '@/inngest/events/customer-io-interest'
+import {inngest} from '@/inngest/inngest.server'
 import {INTERESTED_IN_LIFETIME_SINCE} from '@/utils/cio/subscriber-attributes'
-import {isValidCioId} from '@/utils/parse-server-cookie'
-import {requestContactGuid} from '@/utils/request-contact-guid'
 import {logEvent} from '@/utils/structured-log'
 
 /**
@@ -17,6 +14,9 @@ import {logEvent} from '@/utils/structured-log'
  * The contact id works like a password for a contact's email settings, and
  * anyone can type anyone's email here. So the id stays on the server: not in
  * the response, a header or a cookie.
+ *
+ * It only hands the answer to a job. So neither what we say nor how long it
+ * takes depends on whose email it is.
  */
 
 const answer = z.string().trim().min(1).max(200)
@@ -83,8 +83,6 @@ const isJson = (req: NextRequest) =>
   req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ===
   'application/json'
 
-const TIMEOUT_MS = 5000
-
 const reject = (status: number, reason: string) => {
   logEvent('warn', 'cio_interest.rejected', {status, reason})
   return NextResponse.json({ok: false}, {status})
@@ -108,35 +106,20 @@ export async function POST(req: NextRequest) {
     logEvent('warn', 'cio_interest.rate_limit_unavailable', {})
   }
 
-  const token = process.env.EGGHEAD_SUPPORT_BOT_TOKEN
-  if (!token) return reject(500, 'missing_token')
+  // The job needs it to look up the contact.
+  if (!process.env.EGGHEAD_SUPPORT_BOT_TOKEN)
+    return reject(500, 'missing_token')
 
   try {
-    const {contact_id} = await requestContactGuid(email, token)
-    if (!isValidCioId(contact_id)) return reject(502, 'no_contact')
-
-    // Creates the person if Customer.io doesn't know them, so that their answer isn't lost.
-    // Fills in the email only when we know there isn't one: never on a failed or odd lookup.
-    const isNew = (await existingCioEmail(contact_id)) === ''
-
-    await axios.put(
-      `https://track.customer.io/api/v1/customers/${encodeURIComponent(
-        contact_id,
-      )}`,
-      isNew ? {...attributes, email} : attributes,
-      {
-        headers: {
-          'content-type': 'application/json',
-          Authorization: `Basic ${ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS}`,
-        },
-        timeout: TIMEOUT_MS,
-      },
-    )
-  } catch (error: any) {
-    // Never log the error itself: it can hold the email, the id and the token.
-    return reject(502, `upstream_${error?.response?.status ?? 'unreachable'}`)
+    await inngest.send({
+      name: CUSTOMER_IO_INTEREST_EVENT,
+      data: {email, attributes},
+    })
+  } catch {
+    // Never log the error itself: it can hold the email.
+    return reject(502, 'not_sent')
   }
 
-  logEvent('info', 'cio_interest.saved', {keys: Object.keys(attributes)})
+  logEvent('info', 'cio_interest.sent', {keys: Object.keys(attributes)})
   return NextResponse.json({ok: true})
 }
