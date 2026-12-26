@@ -100,6 +100,14 @@ export function excludeBeta(rule) {
 const nextConfig = {
   transpilePackages: ['unist-util-visit', 'react-tweet'],
   reactStrictMode: true,
+  experimental: {
+    // Webpack in its own process, so its memory is free again before the pages
+    // are made. Next only does that by itself without a custom webpack config.
+    webpackBuildWorker: true,
+    // How many processes make the pages. Each can take more than 2 GB, and the
+    // default on our build machine, with 4 cores and 8 GB, is 3.
+    cpus: 2,
+  },
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   images: {
     remotePatterns: IMAGE_HOST_DOMAINS,
