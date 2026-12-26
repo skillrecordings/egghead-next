@@ -7,6 +7,9 @@ const CIO_ID_PATTERN = /^[A-Za-z0-9_\-@.]{1,100}$/
 // something else, so this only names what can't be ours.
 const CUSTOMER_IO_OWN_ID = /^(?:cio_[^@]*|[0-9a-f]{16,20})$/i
 
+// What a template or a script writes when it has none.
+const NO_ID = /^(?:undefined|null)$/i
+
 export const isCustomerIoOwnId = (id: string) => CUSTOMER_IO_OWN_ID.test(id)
 
 /** An id that can be one of ours. */
@@ -15,6 +18,7 @@ export function isValidCioId(id: unknown): id is string {
     typeof id === 'string' &&
     CIO_ID_PATTERN.test(id) &&
     /[A-Za-z0-9]/.test(id) &&
+    !NO_ID.test(id) &&
     !isCustomerIoOwnId(id)
   )
 }

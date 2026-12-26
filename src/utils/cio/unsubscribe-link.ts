@@ -22,12 +22,15 @@ export function keepUnsubscribeLink(address: string, id: string) {
   try {
     sessionStorage.setItem(keyOf(address), JSON.stringify({address, id}))
   } catch {
-    // Then a reload only knows who is signed in.
+    // Then a reload doesn't know it.
   }
   return usable(id)
 }
 
-/** The id that the link to this address had, if this tab has opened it. */
+/**
+ * The id that the link to this address had, if this tab has opened it. Null if
+ * it had one that we don't know, as in another browser.
+ */
 export function keptUnsubscribeLink(address: string) {
   try {
     const link = JSON.parse(sessionStorage.getItem(keyOf(address)) ?? 'null')
@@ -35,5 +38,8 @@ export function keptUnsubscribeLink(address: string) {
   } catch {
     // The same.
   }
-  return undefined
+  // The page's first script puts `link` only where an id was.
+  return isUnsubscribePage(address) && /[?&]link=/.test(address)
+    ? null
+    : undefined
 }
