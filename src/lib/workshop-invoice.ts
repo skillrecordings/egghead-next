@@ -29,7 +29,22 @@ async function findCharge(id: string) {
   }
 }
 
-/** Workshops are sold through payment links, and nothing else ever was. */
+/**
+ * Workshops are sold through payment links, and no other one-time order ever
+ * was. A payment link for something else that is sold once needs a check of its
+ * own here, on the product or on the link's metadata.
+ */
+export const isWorkshopOrder = (order: Stripe.Checkout.Session) =>
+  order.mode === 'payment' && Boolean(order.payment_link)
+
+export const workshopNameOf = (
+  order: Stripe.Checkout.Session,
+  charge: Stripe.Charge,
+) =>
+  order.line_items?.data[0]?.description ||
+  charge.description ||
+  'egghead Workshop'
+
 async function findWorkshopOrder({payment_intent: payment}: Stripe.Charge) {
   if (!payment) return undefined
   const {data} = await stripe.checkout.sessions.list({
@@ -37,7 +52,7 @@ async function findWorkshopOrder({payment_intent: payment}: Stripe.Charge) {
     limit: 1,
     expand: ['data.line_items'],
   })
-  return data.find((order) => order.mode === 'payment' && order.payment_link)
+  return data.find(isWorkshopOrder)
 }
 
 export async function loadWorkshopInvoice(
@@ -51,10 +66,7 @@ export async function loadWorkshopInvoice(
 
   return {
     id: charge.id,
-    productName:
-      order.line_items?.data[0]?.description ||
-      charge.description ||
-      'egghead Workshop',
+    productName: workshopNameOf(order, charge),
     created: charge.created,
     amount: charge.amount,
     currency: charge.currency,

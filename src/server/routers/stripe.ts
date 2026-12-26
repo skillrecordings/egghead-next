@@ -15,15 +15,7 @@ import {
   stripeIdOf,
   viewerStripeCustomers,
 } from '../stripe-ownership'
-
-import {getFeatureFlag} from '@/lib/feature-flags'
-import {logEvent} from '@/utils/structured-log'
-import {
-  isPastWorkshopSession,
-  sessionPaymentIntentId,
-  toWorkshopTransaction,
-  WorkshopTransaction,
-} from './workshop-transactions'
+import {workshopTransactionsForViewer} from '../workshop-transactions'
 
 export const stripeRouter = router({
   checkoutSessionById: baseProcedure
@@ -142,104 +134,9 @@ export const stripeRouter = router({
         },
       }
     }),
-  workshopTransactionsForCurrent: baseProcedure.query(async ({ctx}) => {
-    const token = ctx?.userToken
-
-    if (!token) return []
-
-    const pastWorkshopIds = await getFeatureFlag(
-      'featureFlagPastWorkshops',
-      'workshop',
-    )
-
-    try {
-      // Get current user to fetch email
-      const userResponse = await fetch(
-        `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/users/current`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'X-SITE-CLIENT': process.env.NEXT_PUBLIC_CLIENT_ID as string,
-          },
-        },
-      )
-
-      if (!userResponse.ok) {
-        return []
-      }
-
-      const user = await userResponse.json()
-
-      if (!user?.email) {
-        return []
-      }
-      // List checkout sessions by email, then filter past workshop products locally
-      const productIds: string[] = Array.isArray(pastWorkshopIds)
-        ? (pastWorkshopIds as string[])
-        : []
-
-      if (productIds.length === 0) {
-        // No configured past workshops
-        return []
-      }
-
-      // Page through all sessions to collect every paid workshop purchase
-      let startingAfter: string | undefined = undefined
-      const workshopSessions: Stripe.Checkout.Session[] = []
-
-      do {
-        const result: Stripe.ApiList<Stripe.Checkout.Session> =
-          await stripe.checkout.sessions.list({
-            customer_details: {email: user.email},
-            limit: 100,
-            expand: ['data.line_items'],
-            ...(startingAfter ? {starting_after: startingAfter} : {}),
-          })
-
-        workshopSessions.push(
-          ...result.data.filter((session) =>
-            isPastWorkshopSession(session, productIds),
-          ),
-        )
-        startingAfter = result.has_more
-          ? result.data[result.data.length - 1]?.id
-          : undefined
-      } while (startingAfter)
-
-      // Resolve each session's charge for the receipt and invoice link
-      const resolved = await Promise.all(
-        workshopSessions.map(async (session) => {
-          const paymentIntent = sessionPaymentIntentId(session)
-          if (!paymentIntent) return null
-          const charges = await stripe.charges.list({
-            payment_intent: paymentIntent,
-            limit: 1,
-          })
-          const charge = charges.data[0]
-          if (!charge) return null
-          return toWorkshopTransaction(session, charge, productIds, user.email)
-        }),
-      )
-
-      const transactions = resolved.filter(
-        (transaction): transaction is WorkshopTransaction =>
-          Boolean(transaction),
-      )
-
-      // Sort newest first for display consistency
-      transactions.sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-      )
-
-      return transactions
-    } catch (error) {
-      logEvent('error', 'workshop_transactions_fetch_failed', {
-        error_message: error instanceof Error ? error.message : String(error),
-      })
-      return []
-    }
-  }),
+  workshopTransactionsForCurrent: baseProcedure.query(({ctx}) =>
+    workshopTransactionsForViewer(ctx?.userToken),
+  ),
 })
 
 function publicCustomer(customer: Stripe.Customer | Stripe.DeletedCustomer) {
