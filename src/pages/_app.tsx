@@ -68,14 +68,18 @@ const App: React.FC<React.PropsWithChildren<AppProps>> = ({
   })
 
   React.useEffect(() => {
-    const storage = window?.sessionStorage
     // A one-time address isn't a page to come back to.
-    if (!storage || !allowsThirdPartyScripts()) return
-    // Set the previous path as the value of the current path.
-    const prevPath = storage.getItem('currentPath') || ''
-    storage.setItem('prevPath', prevPath)
-    // Set the current path value by looking at the browser's location object.
-    storage.setItem('currentPath', window.location.pathname)
+    if (!allowsThirdPartyScripts()) return
+    try {
+      const storage = window.sessionStorage
+      // Set the previous path as the value of the current path.
+      const prevPath = storage.getItem('currentPath') || ''
+      storage.setItem('prevPath', prevPath)
+      // Set the current path value by looking at the browser's location object.
+      storage.setItem('currentPath', window.location.pathname)
+    } catch {
+      // It can be full, or closed to us. The page works without it.
+    }
   }, [router.asPath])
 
   React.useEffect(() => {
