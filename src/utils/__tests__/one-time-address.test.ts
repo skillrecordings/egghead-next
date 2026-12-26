@@ -171,18 +171,20 @@ describe('trackers', () => {
     await identify(member)
     localStorage.setItem('eh_user_2020_11_22', JSON.stringify(member))
     const typed = {
-      queryString: 'react@18.2.0 @tanstack/query logo@2x.png',
+      queryString: 'react@18.2.0 @tanstack/query logo@2x.png icon@1.5x.png',
       comment: "I'm a.b+c@example.com, (d@example.co.uk) help",
       url: 'https://egghead.io/q?q=a%40example.com&page=2',
       list: ['e@example.com', 7],
+      short: 'joe@10x.com joe%4010x.com joe@2x.png.com',
       percent: 50,
       feature: undefined,
     }
     const sent = {
-      queryString: 'react@18.2.0 @tanstack/query logo@2x.png',
+      queryString: 'react@18.2.0 @tanstack/query logo@2x.png icon@1.5x.png',
       comment: "I'm [email], ([email]) help",
       url: 'https://egghead.io/q?q=[email]&page=2',
       list: ['[email]', 7],
+      short: '[email] [email] [email]',
       percent: 50,
       feature: undefined,
     }
@@ -203,6 +205,19 @@ describe('trackers', () => {
     expect(typed.list).toEqual(['e@example.com', 7])
     delete (window as any).gtag
     localStorage.clear()
+  })
+
+  it('still call back when an event cannot be sent', async () => {
+    jest.useFakeTimers()
+    open('/pricing')
+    const {track} = require('@/utils/analytics/track')
+    const params: any = {}
+    params.self = params
+    const callback = jest.fn()
+    expect(await track('went wrong', params, callback)).toBe(false)
+    jest.runAllTimers()
+    jest.useRealTimers()
+    expect(callback).toHaveBeenCalledTimes(1)
   })
 
   it.each([

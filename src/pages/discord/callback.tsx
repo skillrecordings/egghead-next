@@ -23,6 +23,7 @@ const CallbackPage: FunctionComponent<
 > = ({loginRequired}) => {
   const [syncingAccount, setSyncingAccount] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
+  const [slow, setSlow] = React.useState(false)
   const [userData, setUserData] =
     React.useState<CombinedEggheadDiscordUserData>({})
   const router = useRouter()
@@ -47,8 +48,10 @@ const CallbackPage: FunctionComponent<
           {timeout: 30000},
         )
         setUserData(data)
-      } catch {
-        setFailed(true)
+      } catch (error: any) {
+        // Our wait is over; the server may still finish.
+        if (error?.code === 'ECONNABORTED') setSlow(true)
+        else setFailed(true)
       }
 
       setSyncingAccount(false)
@@ -71,6 +74,19 @@ const CallbackPage: FunctionComponent<
             </p>
             <p className="text-center text-xl">Please wait!</p>
           </>
+        ) : slow ? (
+          <p role="alert" className="text-center pt-16">
+            This is taking longer than usual, and it may still go through. Look
+            for egghead in Discord in a minute. If it isn't there,{' '}
+            <a className="underline" href="/discord">
+              start over
+            </a>{' '}
+            or email{' '}
+            <a className="underline" href="mailto:support@egghead.io">
+              support@egghead.io
+            </a>
+            .
+          </p>
         ) : failed ? (
           <p role="alert" className="text-center pt-16">
             We couldn't connect your Discord account. Please{' '}
