@@ -32,6 +32,9 @@ const PATHS = [
   'email-change-request',
 ]
 
+// With the address after it, where a reload finds who an email link was for.
+const MAIL_LINK_KEY = 'mail_link:'
+
 /**
  * Goes first in <head>, before every other script. It's plain old JavaScript
  * because nothing compiles it.
@@ -63,6 +66,10 @@ export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
       others.push('link=' + Math.random().toString(36).slice(2, 10));
     }
     history.replaceState(history.state, '', location.origin + location.pathname + (others.length ? '?' + others.join('&') : '') + location.hash);
+    // Somebody can reload before our own code has started.
+    try {
+      if (window.__mailLinkId) sessionStorage.setItem('${MAIL_LINK_KEY}' + location.pathname + location.search, window.__mailLinkId);
+    } catch (error) {}
   }
   if (!oneTime()) {
     addEventListener('popstate', function (event) {
@@ -129,8 +136,16 @@ export function showAsUser() {
 /** Who the email link that opened this page was sent to. It's there once. */
 export function mailLinkId() {
   if (typeof window === 'undefined') return ''
-  const id = window.__mailLinkId
+  let id: string | null | undefined = window.__mailLinkId
   delete window.__mailLinkId
+  try {
+    const {pathname, search} = window.location
+    const key = MAIL_LINK_KEY + pathname + search
+    id = id ?? window.sessionStorage.getItem(key)
+    window.sessionStorage.removeItem(key)
+  } catch {
+    // Then only this page load knows it.
+  }
   return id || ''
 }
 

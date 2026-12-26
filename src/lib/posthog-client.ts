@@ -1,7 +1,8 @@
 import posthog from 'posthog-js'
 import {allowsThirdPartyScripts} from '@/utils/one-time-address'
 
-// Clear a saved first address.
+// Clear a saved first address. Not one with `_cio_id`: Customer.io's script needs
+// that in the address, and its `utm_*` say where somebody came from.
 const FIRST_ADDRESS_KEYS = ['$initial_person_info', '$client_session_props']
 
 export function forgetSignInAddress(client: typeof posthog) {
@@ -9,7 +10,7 @@ export function forgetSignInAddress(client: typeof posthog) {
     const saved = client.get_property(key)
     if (
       saved &&
-      /(access_token|show-as-user|cio_id|confirm\?email)(=|%3D)/i.test(
+      /(access_token|show-as-user|[^_]cio_id|confirm\?email)(=|%3D)/i.test(
         JSON.stringify(saved),
       )
     ) {
