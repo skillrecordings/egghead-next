@@ -79,7 +79,7 @@ function useAuthedViewer() {
     const queryHash = queryString.parse(signInReturn())
     const accessToken = get(queryHash, 'access_token')
     const noAccessTokenFound = isEmpty(accessToken)
-    const viewerIsPresent = !isEmpty(viewerId)
+    const viewerIsPresent = viewerId != null
 
     if (loggingOut) {
       const doLogout = async () => {
@@ -111,8 +111,8 @@ function useAuthedViewer() {
 
     let viewerMonitorIntervalId: number | undefined
 
-    const clearStaleViewer = async () => {
-      await auth.clearLocalStorage()
+    // Only here on the page. Another tab may have signed somebody in by now.
+    const clearStaleViewer = () => {
       setAuthFailed(false)
       setViewer(null)
       setLoading(false)
