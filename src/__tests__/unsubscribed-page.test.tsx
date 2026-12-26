@@ -609,6 +609,16 @@ describe('when an answer never comes', () => {
   })
 })
 
+const MAYBE_DONE =
+  "If you've already opened this link and it said that you're unsubscribed, there's nothing more to do."
+
+test('does not talk about a link when there was none', () => {
+  mockVisitor = {loadingSubscriber: false}
+  render(<Unsubscribed from="all" />)
+  expect(heading()).toBe("We couldn't unsubscribe you here.")
+  expect(document.body.textContent).not.toContain(MAYBE_DONE)
+})
+
 // The mail can have gone to anybody then.
 describe('a link with an id that cannot be anybody', () => {
   const signIn = () => {
@@ -626,6 +636,7 @@ describe('a link with an id that cannot be anybody', () => {
       expect(heading()).toBe("We couldn't unsubscribe you here.")
       expect(button()).toBeNull()
       expect(screen.getByRole('link', {name: 'sign in'})).toBeTruthy()
+      expect(document.body.textContent).toContain(MAYBE_DONE)
       expect(mockIdentify).not.toHaveBeenCalled()
     },
   )
@@ -639,6 +650,7 @@ describe('a link with an id that cannot be anybody', () => {
       expect(document.body.textContent).toContain(
         "This link doesn't tell us which address it was sent to.",
       )
+      expect(document.body.textContent).toContain(MAYBE_DONE)
       expect(mockIdentify).not.toHaveBeenCalled()
 
       fireEvent.click(button()!)
@@ -649,6 +661,7 @@ describe('a link with an id that cannot be anybody', () => {
       expect(document.body.textContent).toContain(
         "That's for the account you're signed in with.",
       )
+      expect(document.body.textContent).not.toContain(MAYBE_DONE)
     },
   )
 
