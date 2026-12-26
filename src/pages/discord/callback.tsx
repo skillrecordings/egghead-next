@@ -22,6 +22,7 @@ const CallbackPage: FunctionComponent<
   React.PropsWithChildren<LoginRequiredParams>
 > = ({loginRequired}) => {
   const [syncingAccount, setSyncingAccount] = React.useState(true)
+  const [failed, setFailed] = React.useState(false)
   const [userData, setUserData] =
     React.useState<CombinedEggheadDiscordUserData>({})
   const router = useRouter()
@@ -39,9 +40,12 @@ const CallbackPage: FunctionComponent<
         window.history.replaceState({}, document.title, '/discord/callback')
       }
 
-      await axios
-        .post('/api/discord', {code: accessCode})
-        .then(({data}) => setUserData(() => data))
+      try {
+        const {data} = await axios.post('/api/discord', {code: accessCode})
+        setUserData(data)
+      } catch {
+        setFailed(true)
+      }
 
       setSyncingAccount(false)
     }
@@ -63,6 +67,22 @@ const CallbackPage: FunctionComponent<
             </p>
             <p className="text-center text-xl">Please wait!</p>
           </>
+        ) : failed ? (
+          <p role="alert" className="text-center pt-16">
+            We couldn't connect your Discord account. Please{' '}
+            <a className="underline" href="/login">
+              sign in
+            </a>{' '}
+            again, then{' '}
+            <a className="underline" href="/discord">
+              start over
+            </a>
+            . If that doesn't help, email{' '}
+            <a className="underline" href="mailto:support@egghead.io">
+              support@egghead.io
+            </a>
+            .
+          </p>
         ) : (
           <>
             {userData && (
@@ -83,7 +103,7 @@ const CallbackPage: FunctionComponent<
                     discord.
                   </a>
                 </p>
-                {userData.discordMember.guildId ===
+                {userData.discordMember?.guildId ===
                   process.env.NEXT_PUBLIC_DISCORD_GUILD_ID && (
                   <div>We added you to the egghead Discord!</div>
                 )}
