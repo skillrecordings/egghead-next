@@ -49,10 +49,50 @@ describe.each(NAMES)('%s', (name) => {
       'b',
       null,
     ])
+    // Some read it as an object.
+    expect(storage.a).toBe('1')
+    expect(Object.keys(storage)).toEqual(['a', 'b'])
+    expect('c' in storage).toBe(false)
+    // These would break it.
+    storage.setItem('getItem', 'x')
+    storage.setItem('length', '9')
     storage.removeItem('a')
     expect(storage.getItem('a')).toBeNull()
     storage.clear()
     expect(storage).toHaveLength(0)
+  })
+
+  test('stays if it is only full', () => {
+    const own = window[name]
+    own.setItem('a', '1')
+    const set = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('QuotaExceededError')
+      })
+    window.eval(STORAGE_FALLBACK_SCRIPT)
+    set.mockRestore()
+    expect(window[name]).toBe(own)
+    expect(window[name].getItem('a')).toBe('1')
+    own.clear()
+  })
+
+  test('is left alone if it cannot be replaced', () => {
+    refuse(() => {
+      throw new Error('Access is denied for this document.')
+    })
+    const define = jest
+      .spyOn(Object, 'defineProperty')
+      .mockImplementation(() => {
+        throw new TypeError('Cannot redefine property')
+      })
+    const run = () => window.eval(STORAGE_FALLBACK_SCRIPT)
+    try {
+      expect(run).not.toThrow()
+    } finally {
+      define.mockRestore()
+    }
+    expect(() => window[name]).toThrow('Access is denied')
   })
 
   test('is not shared with the other one', () => {
