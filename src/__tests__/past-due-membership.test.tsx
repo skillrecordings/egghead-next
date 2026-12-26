@@ -97,7 +97,8 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks())
 
 const billingLink = () => screen.getByRole('link', {name: button})
-const keepIt = /Update your payment method to keep your membership/
+const keepIt =
+  /To keep your membership, pay what’s still open\. ?The button below opens our billing page\. Open the plan there\. If you see Confirm payment, choose that\. If not, choose Update payment method\./
 const freePage = /This account has free access here/
 
 it('shows a member whose payment failed what happened and where to pay', () => {
@@ -105,7 +106,7 @@ it('shows a member whose payment failed what happened and where to pay', () => {
   mockBilling = billing('past_due')
   render(<Membership />)
   expect(screen.getByText(failed)).toBeInTheDocument()
-  expect(screen.getByText(keepIt)).toBeInTheDocument()
+  expect(document.body).toHaveTextContent(keepIt)
   expect(screen.queryByText(ending)).not.toBeInTheDocument()
   expect(billingLink()).toHaveAttribute('href', portalUrl)
   expect(screen.queryByText(freePage)).not.toBeInTheDocument()
@@ -119,7 +120,7 @@ it('shows a team owner whose payment failed the same, with the way to the team',
   mockBilling = billing('past_due')
   render(<Membership />)
   expect(screen.getByText(failed)).toBeInTheDocument()
-  expect(screen.getByText(keepIt)).toBeInTheDocument()
+  expect(document.body).toHaveTextContent(keepIt)
   expect(screen.queryByText(ending)).not.toBeInTheDocument()
   expect(billingLink()).toHaveAttribute('href', portalUrl)
   expect(screen.queryByText(/automatically renew/)).not.toBeInTheDocument()
@@ -478,6 +479,7 @@ describe('canceling a past-due plan', () => {
       mockBilling = pastDue('support', status)
       render(<Membership />)
       expect(screen.getByText(/more than one plan/)).toBeInTheDocument()
+      expect(document.body).toHaveTextContent(keepIt)
       expect(
         screen.getByRole('link', {name: 'support@egghead.io'}),
       ).toHaveAttribute('href', 'mailto:support@egghead.io')
