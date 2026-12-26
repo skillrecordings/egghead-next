@@ -194,6 +194,7 @@ const oneTime = [
   `/discord/callback?code=${secret}`,
   `/team-invite/${secret}`,
   `/gifts/claim/${secret}`,
+  `/editor_invites/${secret}`,
   `/account-ownership-transfer/${secret}`,
   `/email-change-request/${secret}`,
   `/confirm/membership?session_id=cs_test_${secret}`,
