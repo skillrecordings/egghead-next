@@ -7,6 +7,7 @@ import Unsubscribed, {getServerSideProps} from '@/pages/unsubscribed'
 const mockIdentify = jest.fn()
 let mockViewer: {opted_out: boolean; contact_id?: string} | undefined
 let mockToken: string | undefined
+let mockAddress: string
 let mockViewerLoading: boolean
 let mockVisitor: {
   subscriber?: {id: string; email?: string}
@@ -21,7 +22,7 @@ jest.mock('@/hooks/use-cio', () => ({
 }))
 jest.mock('@/hooks/use-unsubscribe-link', () => ({
   __esModule: true,
-  default: () => ({address: '/unsubscribed', id: mockVisitor.linkId}),
+  default: () => ({address: mockAddress, id: mockVisitor.linkId}),
 }))
 jest.mock('@/context/viewer-context', () => ({
   useViewer: () => ({
@@ -44,6 +45,7 @@ let answers: {save: (value: unknown) => void; fail: (error: Error) => void}[]
 beforeEach(() => {
   mockViewer = undefined
   mockToken = undefined
+  mockAddress = '/unsubscribed'
   mockViewerLoading = false
   mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
   answers = []
@@ -214,6 +216,69 @@ describe('a link in a newsletter', () => {
       'someone-id',
       {unsubscribed_from_genai: false, newsletter_topics: ['topic_6']},
     ])
+  })
+
+  // Nobody should lose them again by looking at the page once more.
+  describe('after getting them again', () => {
+    const AGAIN = "You'll get our newsletters and announcements again."
+    let unmount: () => void
+    beforeEach(async () => {
+      window.sessionStorage.clear()
+      mockAddress = '/unsubscribed?from=genai&link=one'
+    })
+    const takeBack = async () => {
+      unmount = render(<Unsubscribed from="genai" />).unmount
+      await answer(0, owner(['topic_6']))
+      fireEvent.click(button('get them again')!)
+      await answer(1)
+      expect(heading()).toBe(AGAIN)
+      unmount()
+      mockIdentify.mockClear()
+    }
+
+    test('a reload changes nothing', async () => {
+      await takeBack()
+      mockVisitor = {loadingSubscriber: true}
+      const {rerender} = render(<Unsubscribed from="genai" />)
+      expect(heading()).toBeUndefined()
+      mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
+      rerender(<Unsubscribed from="genai" />)
+      expect(heading()).toBe(AGAIN)
+      expect(mockIdentify).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      ['the email link opened once more', () => (mockAddress += 'x')],
+      [
+        'somebody else',
+        () => (mockVisitor = {...mockVisitor, subscriber: {id: 'next-id'}}),
+      ],
+    ])('it counts for %s', async (_, change) => {
+      await takeBack()
+      change()
+      render(<Unsubscribed from="genai" />)
+      expect(mockIdentify).toHaveBeenCalledTimes(1)
+    })
+
+    // It's the same address when the link is opened once more.
+    test('it counts for an address without `link`', async () => {
+      mockAddress = '/unsubscribed?from=genai'
+      await takeBack()
+      render(<Unsubscribed from="genai" />)
+      expect(mockIdentify.mock.calls).toEqual([LEFT])
+    })
+
+    test('works without a place to keep it', async () => {
+      const deny = () => {
+        throw new Error('denied')
+      }
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(deny)
+      jest.spyOn(Storage.prototype, 'getItem').mockImplementation(deny)
+      await takeBack()
+      render(<Unsubscribed from="genai" />)
+      expect(mockIdentify.mock.calls).toEqual([LEFT])
+      jest.restoreAllMocks()
+    })
   })
 
   test('says so when it could not put them back', async () => {

@@ -52,3 +52,29 @@ export function unsubscribeLinkId(address: string) {
   if (link?.address === address && isValidCioId(link.id)) return link.id
   return /[?&](?:link|cio_id)=/.test(address) ? null : undefined
 }
+
+const backKeyOf = (address: string) => `unsubscribe_back:${address}`
+
+/**
+ * Remembers that somebody wants our newsletters again after all, so that a
+ * reload or going back doesn't undo it. Opening the email link once more gives
+ * the page another `link`, and that counts again. Without a `link` we couldn't
+ * tell the two apart.
+ */
+export function keepTakenBack(address: string, id: string) {
+  if (!/[?&]link=/.test(address)) return
+  try {
+    sessionStorage.setItem(backKeyOf(address), id)
+  } catch {
+    // Then a reload counts as opening the link again.
+  }
+}
+
+/** Who took it back at this address, if anybody did. */
+export function takenBackBy(address: string) {
+  try {
+    return sessionStorage.getItem(backKeyOf(address))
+  } catch {
+    return null
+  }
+}
