@@ -46,6 +46,9 @@ describe('addressForLog', () => {
       '/api/cio/identify/some.one%2B1%40example.com',
       '/api/cio/identify/[email]',
     ],
+    ['/q?q=joe@10x.com', '/q?q=[email]'],
+    ['/q?q=joe%4010x.com', '/q?q=[email]'],
+    ['/q?q=joe@2x.png.com', '/q?q=[email]'],
     ['/q?q=someone@example.com&page=2', '/q?q=[email]&page=2'],
   ])('%s', (address, logged) => {
     expect(addressForLog(address)).toBe(logged)
@@ -64,6 +67,7 @@ describe('addressForLog', () => {
     '/api/users/current?minimal=true',
     '/api/topic?slug=react',
     '/images/logo@2x.png',
+    '/images/icon@1.5x.png?v=2',
   ])('leaves %s as it is', (address) => {
     expect(addressForLog(address)).toBe(address)
   })
