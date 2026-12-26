@@ -7,6 +7,7 @@ import {
 import getTracer from '@/utils/honeycomb-tracer'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import {CIO_IDENTIFIER_KEY} from '@/config'
+import {getCioIdentifierCookieOptions} from '@/server/customer-io-cookies'
 import {isCustomerIoOwnId} from '@/utils/cio/cio-id'
 import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
 import {reportCioApiError} from '@/utils/cio/report-cio-api-error'
@@ -58,24 +59,28 @@ function allowBriefReuse(res: NextApiResponse) {
 }
 
 /**
- * Some browsers still have an id of Customer.io's own in our cookie. Ours can be
- * there next to it, because a browser keeps one with a domain and one without.
+ * Some browsers still have an id of Customer.io's own in our cookie, with a
+ * domain, without one, or both. We only get to see the values, so this never
+ * guesses which is which: both go, and one of ours is written again.
  */
-function cookiesToRemove(cookies: string) {
-  const ids = cookies
+function repairCookies(cookies: string) {
+  const ids: string[] = cookies
     .split(';')
     .map((cookie) => serverCookie.parse(cookie)[CIO_IDENTIFIER_KEY])
     .filter(Boolean)
-  if (!ids.some(isCustomerIoOwnId)) return []
+  if (!ids.some(isCustomerIoOwnId)) return {remove: [], keep: []}
 
-  const remove = (domain?: string) =>
-    serverCookie.serialize(CIO_IDENTIFIER_KEY, '', {
-      path: '/',
-      maxAge: 0,
-      domain,
-    })
-  const withDomain = remove(process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN)
-  return ids.some(isValidCioId) ? [withDomain] : [withDomain, remove()]
+  const options = getCioIdentifierCookieOptions()
+  const ours = ids.find(isValidCioId)
+  return {
+    ours,
+    remove: [{path: '/'}, options].map((cookie) =>
+      serverCookie.serialize(CIO_IDENTIFIER_KEY, '', {...cookie, maxAge: 0}),
+    ),
+    keep: ours
+      ? [serverCookie.serialize(CIO_IDENTIFIER_KEY, ours, options)]
+      : [],
+  }
 }
 
 // Subscriber data (email, attributes) is only ever returned for the logged-in
@@ -190,14 +195,15 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
     return
   }
 
-  const removed = cookiesToRemove(req.headers.cookie)
-  if (removed.length > 0) res.setHeader('Set-Cookie', removed)
+  const {ours, remove, keep} = repairCookies(req.headers.cookie)
+  if (remove.length > 0) res.setHeader('Set-Cookie', [...remove, ...keep])
 
   try {
     // cioId is already validated; malformed cookie values come back empty.
-    const {cioId, eggheadToken} = getTokenFromCookieHeaders(
+    const {cioId: firstId, eggheadToken} = getTokenFromCookieHeaders(
       req.headers.cookie || '',
     )
+    const cioId = firstId || ours
 
     // No CIO id and no auth token = anonymous user with random cookies
     if (!cioId && !eggheadToken) {
@@ -235,7 +241,7 @@ const cioSubscriber = async (req: NextApiRequest, res: NextApiResponse) => {
           },
         )
         // Last, so that it stays.
-        res.setHeader('Set-Cookie', [...removed, cioCookie])
+        res.setHeader('Set-Cookie', [...remove, cioCookie])
       }
       logEvent('debug', 'cio_subscriber_success', {
         request_id: requestId,
