@@ -63,6 +63,7 @@ describe('addressForLog', () => {
     '/redirect',
     '/api/users/current?minimal=true',
     '/api/topic?slug=react',
+    '/images/logo@2x.png',
   ])('leaves %s as it is', (address) => {
     expect(addressForLog(address)).toBe(address)
   })
@@ -82,6 +83,15 @@ test.each([
     new Error('Request failed with status code 403'),
     'Request failed with status code 403',
   ],
+  [
+    'GraphQL Error: {"extensions":{"code":"undefinedField"}}',
+    'GraphQL Error: {"extensions":{"code":"undefinedField"}}',
+  ],
+  ['connect failed code=ECONNREFUSED', 'connect failed code=ECONNREFUSED'],
+  [
+    'GET https://egghead.io/discord/callback?code=SECRET failed',
+    'GET https://egghead.io/discord/callback?code=[hidden] failed',
+  ],
   [undefined, 'undefined'],
 ])('errorForLog %p', (error, logged) => {
   expect(errorForLog(error)).toBe(logged)
@@ -92,7 +102,7 @@ test.each(['a', '/', '%2F', '@', 'a.', '?a=', '&token=', '/gifts/'])(
   (part) => {
     const start = performance.now()
     errorForLog(part.repeat(100000))
-    expect(performance.now() - start).toBeLessThan(2000)
+    expect(performance.now() - start).toBeLessThan(500)
   },
 )
 

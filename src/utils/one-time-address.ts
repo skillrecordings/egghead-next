@@ -129,13 +129,16 @@ const AFTER_PATH = new RegExp(
   `(${SLASH}(?:${PAGES})${SLASH})[^?#&\\s"'<>)]+`,
   'gi',
 )
+// In an address `code` is for one person. In an error it says what went wrong.
+const NAMES = VALUES.filter((name) => name !== 'code').join('|')
 const AFTER_NAME = new RegExp(
-  `((?:^|[?&#\\s]|%3F|%26|%23)(?:${VALUES.join('|')})(?:=|%3D))[^&#\\s"'<>)]+`,
+  `((?:(?:^|[?&#\\s]|%3F|%26|%23)(?:${NAMES})|(?:^|[?&#]|%3F|%26|%23)code)(?:=|%3D))[^&#\\s"'<>)]+`,
   'gi',
 )
-const IN_JSON = new RegExp(`("(?:${VALUES.join('|')})"\\s*:\\s*")[^"]+`, 'gi')
+const IN_JSON = new RegExp(`("(?:${NAMES})"\\s*:\\s*")[^"]+`, 'gi')
+// Not logo@2x.png.
 const EMAIL =
-  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
+  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+x\.)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
 
 /** The page an address is for, without what's only for one person. */
 export function addressForLog(address: string) {
