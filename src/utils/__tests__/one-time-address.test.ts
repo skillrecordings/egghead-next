@@ -53,6 +53,10 @@ describe('a one-time address', () => {
     '/confirm/membership?session_id=cs_test_abc',
     '/confirm/forever?session_id=cs_test_abc',
     '/confirm?email=someone%40example.com',
+    '/workshop/invoice/ch_1',
+    '/workshop/cursor/invoice/ch_1',
+    '/workshop/claude-code/invoice/ch_1',
+    '/invoices/txn_1',
   ])('allows no third-party scripts on %s', (address) => {
     expect(open(address).allowsThirdPartyScripts()).toBe(false)
     expect(referrerPolicy()).toBe('strict-origin')
@@ -68,6 +72,8 @@ describe('a one-time address', () => {
     '/lessons/one#t=30',
     '/q?q=access_token',
     '/lessons/one?barcode=1',
+    '/workshop/cursor',
+    '/workshop/software-factory',
   ])('leaves %s alone', (address) => {
     expect(open(address).allowsThirdPartyScripts()).toBe(true)
     expect(referrerPolicy()).toBeUndefined()

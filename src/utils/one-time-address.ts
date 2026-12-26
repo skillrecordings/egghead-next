@@ -1,6 +1,7 @@
 // Some addresses are only for the person they were sent to: the one signing in
-// comes back to, an invite, a gift, or one with their email in it. Pages opened
-// from one load no third-party scripts, for as long as that page load lasts.
+// comes back to, an invite, a gift, an invoice, or one with their email in it.
+// Pages opened from one load no third-party scripts, for as long as that page
+// load lasts.
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ const VALUES = [
   'token',
   'code',
   'session_id',
+  'transaction_id',
   'show-as-user',
   'email',
 ]
@@ -30,6 +32,10 @@ const PATHS = [
   'editor_invites',
   'account-ownership-transfer',
   'email-change-request',
+  'invoices',
+  'workshop/invoice',
+  'workshop/cursor/invoice',
+  'workshop/claude-code/invoice',
 ]
 
 // With the address after it, where a reload finds who an email link was for.

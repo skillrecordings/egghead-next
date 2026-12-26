@@ -18,6 +18,17 @@ describe('addressForLog', () => {
       '/account-ownership-transfer/[hidden]',
     ],
     ['/email-change-request/SECRET', '/email-change-request/[hidden]'],
+    ['/workshop/invoice/SECRET', '/workshop/invoice/[hidden]'],
+    ['/workshop/cursor/invoice/SECRET', '/workshop/cursor/invoice/[hidden]'],
+    [
+      '/workshop/claude-code/invoice/SECRET',
+      '/workshop/claude-code/invoice/[hidden]',
+    ],
+    ['/invoices/SECRET', '/invoices/[hidden]'],
+    [
+      '/api/stripe/transaction?transaction_id=SECRET',
+      '/api/stripe/transaction?transaction_id=[hidden]',
+    ],
     [
       '/discord/callback?code=SECRET&state=1',
       '/discord/callback?code=[hidden]&state=1',
@@ -64,6 +75,8 @@ describe('addressForLog', () => {
     '/gifts/claim',
     '/team-invites-explained',
     '/redirect',
+    '/invoices',
+    '/workshop/cursor',
     '/api/users/current?minimal=true',
     '/api/topic?slug=react',
     '/images/logo@2x.png',

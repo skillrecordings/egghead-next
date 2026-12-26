@@ -201,6 +201,10 @@ const oneTime = [
   `/confirm/membership?session_id=cs_test_${secret}`,
   `/confirm/forever?session_id=cs_test_${secret}`,
   `/confirm?email=${viewedAs}`,
+  `/workshop/invoice/ch_${secret}`,
+  `/workshop/cursor/invoice/ch_${secret}`,
+  `/workshop/claude-code/invoice/ch_${secret}`,
+  `/invoices/txn_${secret}`,
 ]
 
 async function main() {
