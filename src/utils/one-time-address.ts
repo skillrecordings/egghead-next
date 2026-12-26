@@ -23,7 +23,7 @@ declare global {
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
   var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id|show-as-user|email)=/i;
-  var paths = /^\\/+(redirect|discord\\/callback|team-invite|gifts\\/claim|account-ownership-transfer|email-change-request)(\\/|$)/i;
+  var paths = /^\\/+(redirect|discord\\/callback|team-invite|gifts\\/claim|editor_invites|account-ownership-transfer|email-change-request)(\\/|$)/i;
   function oneTime() {
     return paths.test(location.pathname) || values.test(location.search + location.hash.replace('#', '&'));
   }

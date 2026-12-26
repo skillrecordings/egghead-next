@@ -45,6 +45,7 @@ describe('a one-time address', () => {
     '/discord/callback?code=abc',
     '/team-invite/abc',
     '/gifts/claim/abc',
+    '/editor_invites/abc',
     '/account-ownership-transfer/abc',
     '/email-change-request/abc',
     '/confirm/membership?session_id=cs_test_abc',
