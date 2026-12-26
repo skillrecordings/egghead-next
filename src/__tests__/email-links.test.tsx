@@ -72,8 +72,13 @@ describe.each([
     expect(props).not.toHaveProperty('problem')
   })
 
-  test('a link that is no longer valid', async () => {
-    answer = {status: 404}
+  test.each<Answer>([
+    {status: 404},
+    {status: 410},
+    {status: 422},
+    {status: 403, body: '{"error":"You are not allowed"}'},
+  ])('a link that is not, or no longer, for them: %p', async (given) => {
+    answer = given
     const {props} = await show()
     expect(props).toMatchObject(bad)
     expect(props).not.toHaveProperty('problem')
@@ -139,6 +144,10 @@ describe('/team', () => {
     [
       'a rule about this member',
       {status: 403, body: '{"error":"You are not allowed"}'},
+    ],
+    [
+      'a GraphQL rule about this member',
+      {status: 403, body: '{"errors":[{"message":"You are not allowed"}]}'},
     ],
   ])('%s: as before', async (_case, given) => {
     answer = given
