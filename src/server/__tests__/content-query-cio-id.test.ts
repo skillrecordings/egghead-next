@@ -33,6 +33,7 @@ test.each([
   'co_89fb0505ddca0',
   'someone-id',
   'someone@example.com',
+  'cio_name@example.com',
   '6f1c2f0e-5a0b-4c7e-9d7a-0a1b0c2d3e4f',
 ])('%s can be ours', (id) => expect(isValidCioId(id)).toBe(true))
 
