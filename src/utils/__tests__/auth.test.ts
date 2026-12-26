@@ -439,6 +439,23 @@ describe('Auth.setSession cookie readback', () => {
     expect(auth.getLocalUser()).toBeUndefined()
   })
 
+  test.each([
+    ['fresh-fixture', undefined],
+    ['old-fixture', {id: 999}],
+  ])(
+    'if the account cannot be loaded, the last person is only kept for the same login: %s',
+    async (token, user) => {
+      seedSession('old-fixture')
+      mockHttp.get.mockRejectedValue(new Error('Network Error'))
+      const auth = new Auth()
+
+      await expect(auth.setSession(token, '7200')).resolves.toBeNull()
+
+      expect(auth.getAuthToken()).toBe(token)
+      expect(auth.getLocalUser()).toEqual(user)
+    },
+  )
+
   test('reports set then refresh_ok without sending the token', async () => {
     mockHttp.get.mockResolvedValue({status: 200, data: {id: 42}})
 
