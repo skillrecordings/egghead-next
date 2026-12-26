@@ -19,7 +19,10 @@ const ConfirmLifetimeMembershipPage: React.FC<
 
   if (!session_id) return null
   // Only for "not found". Any other error says nothing about their checkout.
-  if (error?.data?.code === 'NOT_FOUND') return <ExpiredConfirmation />
+  // A page that's still open keeps its thank-you when a later lookup is refused.
+  if (!data && error?.data?.code === 'NOT_FOUND') {
+    return <ExpiredConfirmation />
+  }
   if (!isPaid) return null
 
   return (
