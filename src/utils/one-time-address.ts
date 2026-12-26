@@ -54,7 +54,7 @@ const MAIL_LINK_KEY = 'mail_link:'
  *
  * On any page it takes out who an email link was sent to, for `mailLinkId`.
  * That alone doesn't make an address one-time. Our unsubscribe page gets a
- * random `link` instead, see `keepUnsubscribeLink`.
+ * random `link` instead, see `takeMailLink`.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
   var values = /[?#&](${VALUES.join('|')})=/i;
