@@ -7,6 +7,7 @@ import Document, {
   DocumentContext,
 } from 'next/document'
 import {ONE_TIME_ADDRESS_SCRIPT} from '@/utils/one-time-address'
+import {STORAGE_FALLBACK_SCRIPT} from '@/utils/storage-fallback'
 
 export default class MyDocument extends Document {
   static async getInitialProps(ctx: DocumentContext) {
@@ -19,6 +20,7 @@ export default class MyDocument extends Document {
       <Html lang="en">
         <Head>
           <script dangerouslySetInnerHTML={{__html: ONE_TIME_ADDRESS_SCRIPT}} />
+          <script dangerouslySetInnerHTML={{__html: STORAGE_FALLBACK_SCRIPT}} />
           <link rel="shortcut icon" href="/favicon.ico" />
           <link rel="me" href="https://hachyderm.io/@joelhooks" />
           <script
