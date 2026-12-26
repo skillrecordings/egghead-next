@@ -79,11 +79,11 @@ const Confirm: React.FunctionComponent<{to: string}> = ({to}) => {
   if (!saved) {
     return (
       <EmailConfirmation>
-        <h1>We couldn't switch these emails back on.</h1>
+        <h1>We couldn't confirm that these emails are back on.</h1>
         <p>
           Please email{' '}
           <a href="mailto:support@egghead.io">support@egghead.io</a> and we'll
-          do it for you.
+          check.
         </p>
       </EmailConfirmation>
     )

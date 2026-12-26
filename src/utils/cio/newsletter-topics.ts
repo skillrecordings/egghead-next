@@ -1,4 +1,4 @@
-import {cioProfile} from '@/utils/cio/cio-profile'
+import {cioProfile, type CioProfile} from '@/utils/cio/cio-profile'
 import {logEvent} from '@/utils/structured-log'
 
 /** "Announcements" and "Newsletter" at Customer.io. */
@@ -21,18 +21,30 @@ export const topicAttributes = (
 const isTrue = (value: unknown) => String(value) === 'true'
 const isFalse = (value: unknown) => String(value) === 'false'
 
-/** Which of them somebody gets, or undefined if we can't tell. */
-function topicsOn(preferences: unknown): NewsletterTopic[] | undefined {
-  // Both are on for somebody who never chose, and then nothing is stored.
-  if (preferences === undefined) return [...NEWSLETTER_TOPICS]
+type Choices = {
+  topics: Record<string, unknown>
+  channels: Record<string, unknown>
+}
+
+/** What somebody chose at Customer.io, or undefined if we can't tell. */
+function choicesOf(profile: CioProfile | undefined): Choices | undefined {
+  const stored = profile?.attributes?.cio_subscription_preferences
+  // Nothing is stored for somebody who never chose, and then everything is on.
+  if (stored === undefined) return {topics: {}, channels: {}}
   try {
     // It's JSON, kept as text.
-    const {topics = {}} = JSON.parse(preferences as string)
-    return NEWSLETTER_TOPICS.filter((topic) => !isFalse(topics[topic]))
+    const {topics, channels} = JSON.parse(stored as string)
+    return {topics: topics ?? {}, channels: channels ?? {}}
   } catch {
     return undefined
   }
 }
+
+/**
+ * The unsubscribe button of Gmail and other mail apps switches off only this.
+ * `unsubscribed` stays false, and Customer.io sends them no email.
+ */
+const isEmailOff = (choices?: Choices) => isFalse(choices?.channels.email)
 
 // Without the id or the error, which can hold the key.
 const cannotTell = (reason: string) =>
@@ -61,7 +73,19 @@ export async function topicsToSwitchOff(id: string): Promise<{
     return {switchOff: [], wasOn: []}
   }
 
-  const wasOn = topicsOn(profile.attributes?.cio_subscription_preferences)
-  if (!wasOn) cannotTell('preferences')
-  return {switchOff: NEWSLETTER_TOPICS, wasOn: wasOn ?? []}
+  const choices = choicesOf(profile)
+  if (!choices) cannotTell('preferences')
+  return {
+    switchOff: NEWSLETTER_TOPICS,
+    wasOn:
+      choices && !isEmailOff(choices)
+        ? NEWSLETTER_TOPICS.filter((topic) => !isFalse(choices.topics[topic]))
+        : [],
+  }
+}
+
+/** Then switching a list or a topic back on brings no mail. False if we can't tell. */
+export async function getsNoEmail(id: string) {
+  const profile = await cioProfile(id).catch(() => undefined)
+  return isEmailOff(choicesOf(profile))
 }

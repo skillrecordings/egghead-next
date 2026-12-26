@@ -32,7 +32,7 @@ const heading = () => screen.queryByRole('heading')?.textContent
 const open = (to: string) => act(async () => void render(<Confirmed to={to} />))
 
 const YES = "You've confirmed your subscription to emails."
-const NO = "We couldn't switch these emails back on."
+const NO = "We couldn't confirm that these emails are back on."
 
 test.each([
   ['all', 'unsubscribed'],
