@@ -4,6 +4,7 @@ import getTracer from '@/utils/honeycomb-tracer'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 import {ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS} from '@/lib/customer-io'
+import {isUnsubscribeListField} from '@/lib/unsubscribe-lists'
 import {inngest} from '@/inngest/inngest.server'
 import {SEND_SLACK_MESSAGE_EVENT} from '@/inngest/events/send-slack-message'
 import {existingCioEmail} from '@/utils/cio/existing-cio-email'
@@ -71,9 +72,8 @@ const EXACT_ATTRIBUTES: Record<string, AttributeRule> = {
   project_club: isScalar, // pages/clubs/portfolio-project.mdx
 }
 
-// Keys built from a list or topic name.
+// Keys built from a topic name.
 const PATTERN_ATTRIBUTES: [RegExp, AttributeRule][] = [
-  [/^unsubscribed_from_[a-z0-9][a-z0-9_-]{0,63}$/, isBoolean], // unsubscribed/confirmed
   [/^[a-z0-9][a-z0-9_-]{0,63}_interest$/, isString], // mdx/topic-interest-form.tsx
 ]
 
@@ -81,6 +81,7 @@ function ruleFor(key: string): AttributeRule | undefined {
   if (Object.prototype.hasOwnProperty.call(EXACT_ATTRIBUTES, key)) {
     return EXACT_ATTRIBUTES[key]
   }
+  if (isUnsubscribeListField(key)) return isBoolean // unsubscribed/confirmed
   return PATTERN_ATTRIBUTES.find(([pattern]) => pattern.test(key))?.[1]
 }
 

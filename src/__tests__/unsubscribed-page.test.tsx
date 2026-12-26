@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import * as React from 'react'
-import {act, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen} from '@testing-library/react'
 import Unsubscribed, {getServerSideProps} from '@/pages/unsubscribed'
 
 // "You've been unsubscribed" has to be true. Nobody should have to find out from the next mail.
@@ -23,56 +23,173 @@ jest.mock('@/utils/tracing-js/dist/src/index', () => ({
   setupHttpTracing: jest.fn(),
 }))
 
-const DONE = /You've been unsubscribed/
-const NOT_DONE = /We couldn't unsubscribe you/
+const SAVED = {data: {id: 'someone-id'}}
+const EVERYTHING = ['someone-id', {unsubscribed: true}]
+
+let answers: {save: (value: unknown) => void; fail: (error: Error) => void}[]
 
 beforeEach(() => {
   mockViewer = undefined
   mockViewerLoading = false
-  mockIdentify.mockReset()
-  mockIdentify.mockResolvedValue({data: {id: 'someone-id'}})
   mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
+  answers = []
+  mockIdentify.mockReset()
+  mockIdentify.mockImplementation(
+    () => new Promise((save, fail) => answers.push({save, fail})),
+  )
 })
 
-test.each([
-  ['all', {unsubscribed: true}],
-  ['All', {unsubscribed: true}],
-  ['Course_Announcements', {unsubscribed_from_course_announcements: true}],
-])('says so once it is saved: %s', async (from, saved) => {
-  let answer: (value: unknown) => void = () => {}
-  mockIdentify.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-  render(<Unsubscribed from={from} />)
+const heading = () => screen.queryByRole('heading')?.textContent
+const button = () => screen.queryByRole('button') as HTMLButtonElement | null
+const answer = (index: number, value: unknown = SAVED) =>
+  act(async () => answers[index].save(value))
+const fail = (index: number) =>
+  act(async () => answers[index].fail(new Error('502')))
 
-  expect(mockIdentify.mock.calls).toEqual([['someone-id', saved]])
-  expect(screen.queryByText(DONE)).toBeNull()
+const ALL = "You've been unsubscribed from all emails."
+const TRY_AGAIN = "That didn't work. Please try again."
+const ASK = 'Do you want to stop all egghead emails?'
+const NOBODY = "We couldn't unsubscribe you here."
 
-  answer({data: {id: 'someone-id'}})
-  expect(await screen.findByText(DONE)).toBeTruthy()
-  expect(screen.queryByText(NOT_DONE)).toBeNull()
+describe('a link for everything', () => {
+  test.each(['all', 'All'])('says so once it is saved: %s', async (from) => {
+    render(<Unsubscribed from={from} />)
+    expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
+    expect(heading()).toBeUndefined()
+
+    await answer(0)
+    expect(heading()).toBe(ALL)
+    // /confirmed can't undo an opt-out from everything.
+    expect(screen.queryByRole('link', {name: 'click here'})).toBeNull()
+    expect(button()).toBeNull()
+  })
+
+  test('can be tried again', async () => {
+    render(<Unsubscribed from="all" />)
+    await fail(0)
+    expect(heading()).toBe(TRY_AGAIN)
+
+    fireEvent.click(button()!)
+    expect(button()!.disabled).toBe(true)
+    await fail(1)
+    expect(heading()).toBe(TRY_AGAIN)
+
+    fireEvent.click(button()!)
+    await answer(2)
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls).toEqual([
+      EVERYTHING,
+      EVERYTHING,
+      EVERYTHING,
+    ])
+  })
+
+  test('did not work when the answer has nobody in it', async () => {
+    render(<Unsubscribed from="all" />)
+    await answer(0, {data: ''})
+    expect(heading()).toBe(TRY_AGAIN)
+  })
 })
 
-// We don't identify somebody who is signed in and has opted out.
-test('says that they already are, when they opted out before', async () => {
-  mockVisitor = {loadingSubscriber: false}
-  mockViewer = {opted_out: true}
-  render(<Unsubscribed from="all" />)
+describe('a link for a list you leave with one click', () => {
+  test('says so once it is saved, with a way back', async () => {
+    render(<Unsubscribed from="Online_Presence" />)
+    expect(mockIdentify.mock.calls).toEqual([
+      ['someone-id', {unsubscribed_from_online_presence: true}],
+    ])
+    expect(heading()).toBeUndefined()
 
-  expect(await screen.findByText(/already unsubscribed/)).toBeTruthy()
-  expect(screen.queryByText(NOT_DONE)).toBeNull()
-  expect(mockIdentify).not.toHaveBeenCalled()
+    await answer(0)
+    expect(heading()).toBe(
+      "You've been unsubscribed from Online_Presence emails.",
+    )
+    expect(
+      screen.getByRole('link', {name: 'click here'}).getAttribute('href'),
+    ).toBe('/confirmed?to=Online_Presence')
+  })
+
+  test('can go on to everything', async () => {
+    render(<Unsubscribed from="online_presence" />)
+    await answer(0)
+    fireEvent.click(button()!)
+    expect(heading()).toMatch(/online_presence/)
+    await answer(1)
+
+    expect(heading()).toBe(ALL)
+    expect(mockIdentify.mock.calls[1]).toEqual(EVERYTHING)
+  })
+
+  test('says that it did not work', async () => {
+    render(<Unsubscribed from="online_presence" />)
+    await fail(0)
+    expect(heading()).toBe(TRY_AGAIN)
+  })
 })
 
-test('waits for the account before it says that it did not work', async () => {
-  mockVisitor = {loadingSubscriber: false}
-  mockViewerLoading = true
-  const {rerender} = render(<Unsubscribed from="all" />)
-  expect(screen.queryByText(NOT_DONE)).toBeNull()
+test('for another list it offers to leave everything', async () => {
+  render(<Unsubscribed from="genai" />)
+  expect(mockIdentify.mock.calls).toEqual([
+    ['someone-id', {unsubscribed_from_genai: true}],
+  ])
+  await answer(0)
+  expect(heading()).toBe(ASK)
 
-  mockViewer = {opted_out: true}
-  mockViewerLoading = false
-  rerender(<Unsubscribed from="all" />)
+  fireEvent.click(button()!)
+  await answer(1)
+  expect(heading()).toBe(ALL)
+  expect(mockIdentify.mock.calls[1]).toEqual(EVERYTHING)
+})
 
-  expect(await screen.findByText(/already unsubscribed/)).toBeTruthy()
+// Mail scanners open links, and some of them scramble the name.
+test.each(['trazf', 'constructor', '../x'])(
+  'a name we do not know changes nothing until the click: %s',
+  async (from) => {
+    render(<Unsubscribed from={from} />)
+    expect(heading()).toBe(ASK)
+    expect(mockIdentify).not.toHaveBeenCalled()
+
+    fireEvent.click(button()!)
+    expect(mockIdentify.mock.calls).toEqual([EVERYTHING])
+    await answer(0)
+    expect(heading()).toBe(ALL)
+  },
+)
+
+describe('a visitor we do not know', () => {
+  beforeEach(() => (mockVisitor = {loadingSubscriber: false}))
+
+  test.each(['all', 'online_presence', 'trazf'])(
+    'hears that nothing happened: %s',
+    (from) => {
+      mockVisitor = {loadingSubscriber: true}
+      const {rerender} = render(<Unsubscribed from={from} />)
+      expect(heading()).toBeUndefined()
+
+      mockVisitor = {loadingSubscriber: false}
+      rerender(<Unsubscribed from={from} />)
+      expect(heading()).toBe(NOBODY)
+      expect(button()).toBeNull()
+      expect(
+        screen
+          .getByRole('link', {name: 'support@egghead.io'})
+          .getAttribute('href'),
+      ).toBe('mailto:support@egghead.io')
+      expect(mockIdentify).not.toHaveBeenCalled()
+    },
+  )
+
+  // We don't identify somebody who is signed in and has opted out.
+  test('hears that they already are, once their account is there', () => {
+    mockViewerLoading = true
+    const {rerender} = render(<Unsubscribed from="all" />)
+    expect(heading()).toBeUndefined()
+
+    mockViewer = {opted_out: true}
+    mockViewerLoading = false
+    rerender(<Unsubscribed from="all" />)
+    expect(heading()).toBe("You're already unsubscribed from all emails.")
+    expect(mockIdentify).not.toHaveBeenCalled()
+  })
 })
 
 describe('when an answer never comes', () => {
@@ -81,59 +198,58 @@ describe('when an answer never comes', () => {
   const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms))
 
   test('says that it did not work, until a late answer says it did', async () => {
-    let answer: (value: unknown) => void = () => {}
-    mockIdentify.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     render(<Unsubscribed from="all" />)
-
     await wait(14_000)
-    expect(screen.queryByText(NOT_DONE)).toBeNull()
+    expect(heading()).toBeUndefined()
     await wait(1_000)
-    expect(screen.queryByText(NOT_DONE)).toBeTruthy()
+    expect(heading()).toBe(TRY_AGAIN)
 
-    await act(async () => answer({data: {id: 'someone-id'}}))
-    expect(screen.queryByText(DONE)).toBeTruthy()
-    expect(screen.queryByText(NOT_DONE)).toBeNull()
+    await answer(0)
+    expect(heading()).toBe(ALL)
   })
 
-  test('waits just as long for the next list', async () => {
-    mockIdentify.mockReturnValue(new Promise(() => {}))
-    const {rerender} = render(<Unsubscribed from="react" />)
+  test('a late failure does not take back a yes', async () => {
+    render(<Unsubscribed from="trazf" />)
+    fireEvent.click(button()!)
     await wait(15_000)
-    expect(screen.queryByText(NOT_DONE)).toBeTruthy()
+    fireEvent.click(button()!)
+    await answer(1)
+    await fail(0)
+    expect(heading()).toBe(ALL)
+  })
 
-    rerender(<Unsubscribed from="angular" />)
-    expect(screen.queryByText(NOT_DONE)).toBeNull()
+  test('frees the button too', async () => {
+    render(<Unsubscribed from="trazf" />)
+    fireEvent.click(button()!)
     await wait(15_000)
-    expect(screen.queryByText(NOT_DONE)).toBeTruthy()
+    expect(heading()).toBe(TRY_AGAIN)
+    expect(button()!.disabled).toBe(false)
   })
 
   test.each(['visitor', 'account'])('does not wait for the %s', async (who) => {
     mockVisitor = {loadingSubscriber: who === 'visitor'}
     mockViewerLoading = who === 'account'
     render(<Unsubscribed from="all" />)
-
     await wait(15_000)
-    expect(screen.queryByText(NOT_DONE)).toBeTruthy()
+    expect(heading()).toBe(NOBODY)
   })
 })
 
-test('starts again for another list', async () => {
-  const answers: ((value: unknown) => void)[] = []
-  mockIdentify.mockImplementation(
-    () => new Promise((resolve) => answers.push(resolve)),
-  )
-  const {rerender} = render(<Unsubscribed from="react" />)
-  rerender(<Unsubscribed from="angular" />)
+test('starts again for another link', async () => {
+  const {rerender} = render(<Unsubscribed from="online_presence" />)
+  rerender(<Unsubscribed from="portfolio_foundations" />)
 
   // The answer about the first list says nothing about this one.
-  await act(async () => answers[0]({data: {id: 'someone-id'}}))
-  expect(screen.queryByText(DONE)).toBeNull()
+  await answer(0)
+  expect(heading()).toBeUndefined()
+  await answer(1)
+  expect(heading()).toMatch(/portfolio_foundations/)
 
-  await act(async () => answers[1]({data: {id: 'someone-id'}}))
-  expect(screen.queryByText(/unsubscribed from angular/)).toBeTruthy()
-
-  rerender(<Unsubscribed from="vue" />)
-  expect(screen.queryByText(DONE)).toBeNull()
+  fireEvent.click(button()!)
+  await answer(2)
+  expect(heading()).toBe(ALL)
+  rerender(<Unsubscribed from="online_presence" />)
+  expect(heading()).toBeUndefined()
 })
 
 test.each([
@@ -144,49 +260,4 @@ test.each([
 ])('takes one list from the address: %p', async (from, list) => {
   const context = {req: {}, res: {}, query: {from}} as any
   expect(await getServerSideProps(context)).toEqual({props: {from: list}})
-})
-
-// /confirmed can't undo an opt-out from everything.
-test.each([
-  ['all', null],
-  ['All', null],
-  ['react', '/confirmed?to=react'],
-])('offers an undo that works: %s', async (from, href) => {
-  render(<Unsubscribed from={from} />)
-  await screen.findByText(DONE)
-
-  const link = screen.queryByRole('link', {name: 'click here'})
-  expect(link?.getAttribute('href') ?? null).toBe(href)
-  expect(
-    screen.getAllByRole('link', {name: 'support@egghead.io'}),
-  ).not.toHaveLength(0)
-})
-
-test('says that it did nothing when we do not know who it is', async () => {
-  mockVisitor = {loadingSubscriber: true}
-  const {rerender} = render(<Unsubscribed from="all" />)
-  expect(screen.queryByText(DONE)).toBeNull()
-  expect(screen.queryByText(NOT_DONE)).toBeNull()
-
-  mockVisitor = {loadingSubscriber: false}
-  rerender(<Unsubscribed from="all" />)
-
-  expect(await screen.findByText(NOT_DONE)).toBeTruthy()
-  expect(screen.queryByText(DONE)).toBeNull()
-  expect(mockIdentify).not.toHaveBeenCalled()
-  expect(
-    screen.getByRole('link', {name: 'support@egghead.io'}).getAttribute('href'),
-  ).toBe('mailto:support@egghead.io')
-})
-
-test.each([
-  ['fails', () => Promise.reject(new Error('502'))],
-  ['is not confirmed', () => Promise.resolve({data: ''})],
-])('says that it did not work when saving %s', async (_what, answer) => {
-  mockIdentify.mockImplementation(answer)
-  render(<Unsubscribed from="all" />)
-
-  expect(await screen.findByText(NOT_DONE)).toBeTruthy()
-  expect(screen.queryByText(DONE)).toBeNull()
-  await waitFor(() => expect(mockIdentify).toHaveBeenCalledTimes(1))
 })
