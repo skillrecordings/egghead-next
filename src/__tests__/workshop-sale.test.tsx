@@ -10,6 +10,7 @@ import {useWorkshopSale} from '@/components/workshop/shared/use-workshop-sale'
 let mockViewer: any
 let mockWorkshop: any
 let mockOffer: any
+let mockKept: any
 let mockCoupons: any
 const mockAsked = jest.fn()
 
@@ -37,8 +38,8 @@ jest.mock('@/app/_trpc/client', () => ({
       workshopOffer: {
         useQuery: (input: unknown, {enabled}: {enabled: boolean}) => {
           mockAsked(input, enabled)
-          // What react-query says about a question that it doesn't ask.
-          return enabled ? mockOffer : {data: undefined, isLoading: true}
+          // What react-query says about a question that it doesn't ask (any more).
+          return enabled ? mockOffer : {data: mockKept, isLoading: !mockKept}
         },
       },
     },
@@ -103,6 +104,7 @@ beforeEach(() => {
   mockViewer = {viewer: {id: 1}, loading: false}
   mockWorkshop = answer(workshop)
   mockOffer = answer(nobody)
+  mockKept = undefined
   mockCoupons = {}
 })
 
@@ -131,6 +133,16 @@ describe.each(Object.entries(sales))('the %s workshop', (_name, Sale) => {
     expect(href).toBe(`${LINK}?prefilled_promo_code=MEMBER`)
     expect(text).toContain('$300')
     expect(text).toMatch(/Member Discount\s*Applied/)
+  })
+
+  test('signed in no more, with the member price still in the cache', () => {
+    mockViewer = {viewer: null, loading: false}
+    mockWorkshop = answer(early)
+    mockKept = yearly('EARLY_MEMBER')
+    const {href, text} = show(Sale)
+    expect(href).toBe(`${LINK}?prefilled_promo_code=EARLY`)
+    expect(text).toContain('$325')
+    expect(text).not.toMatch(/Member Discount\s*Applied/)
   })
 
   test('yearly member, early bird', () => {

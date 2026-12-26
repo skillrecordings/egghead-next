@@ -3,6 +3,7 @@
 import * as React from 'react'
 import {format, parseISO} from 'date-fns'
 import {trpc} from '@/app/_trpc/client'
+import {useViewer} from '@/context/viewer-context'
 
 type HeadingProps = React.ComponentPropsWithoutRef<any> & {
   headingAs?: 'h1' | 'h2' | 'h3' | 'h4' | 'p'
@@ -13,6 +14,7 @@ const WorkshopTransactions: React.FunctionComponent<
 > = ({headingAs}) => {
   const {data: workshopTransactions, status} =
     trpc.stripe.workshopTransactionsForCurrent.useQuery()
+  const {viewer} = useViewer()
 
   const Heading = headingAs ?? 'p'
 
@@ -21,7 +23,16 @@ const WorkshopTransactions: React.FunctionComponent<
   }
 
   if (!workshopTransactions || workshopTransactions.length === 0) {
-    return null
+    // Nobody has looked for orders then, so this can't say whether there are any.
+    return viewer?.is_verified === false ? (
+      <p className="mt-16 text-sm text-gray-600 dark:text-gray-400">
+        Bought a workshop?{' '}
+        <a className="underline" href="/login">
+          Sign in with an email link
+        </a>{' '}
+        to see it here.
+      </p>
+    ) : null
   }
 
   return (
