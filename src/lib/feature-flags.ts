@@ -24,14 +24,15 @@ type CacheEntry = {value: unknown; expiresAt: number}
 const memoryCache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<unknown>>()
 
-const memoryGet = <T>(key: string): T | undefined => {
+// The entry, because a flag that isn't set has the value undefined.
+const memoryGet = (key: string): CacheEntry | undefined => {
   const entry = memoryCache.get(key)
   if (!entry) return undefined
   if (Date.now() >= entry.expiresAt) {
     memoryCache.delete(key)
     return undefined
   }
-  return entry.value as T
+  return entry
 }
 
 const memorySet = (key: string, value: unknown) => {
@@ -49,8 +50,8 @@ async function getCachedEdgeConfigValue<T>(
   fetcher: () => Promise<T>,
   logContext: LogContext = {},
 ): Promise<T> {
-  const mem = memoryGet<T>(prefixedKey)
-  if (mem !== undefined) return mem
+  const mem = memoryGet(prefixedKey)
+  if (mem) return mem.value as T
 
   const existing = inFlight.get(prefixedKey)
   if (existing) return (await existing) as T
@@ -83,6 +84,8 @@ async function getCachedEdgeConfigValue<T>(
     )
 
     memorySet(prefixedKey, fetched)
+    // KV can't store undefined.
+    if (fetched === undefined) return fetched
     try {
       if (Number.isFinite(FEATURE_FLAGS_KV_TTL_SECONDS)) {
         await kv.set(kvKey, fetched, {ex: FEATURE_FLAGS_KV_TTL_SECONDS})
