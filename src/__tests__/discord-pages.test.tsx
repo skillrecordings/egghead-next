@@ -46,6 +46,19 @@ test('says so when connecting the account fails', async () => {
   expect(screen.queryByText('Please wait!')).toBeNull()
 })
 
+test('says it may still go through when it takes too long', async () => {
+  const post = jest
+    .spyOn(axios, 'post')
+    .mockRejectedValue(
+      Object.assign(new Error('timeout'), {code: 'ECONNABORTED'}),
+    )
+  render(<CallbackPage />)
+  const {textContent} = await screen.findByRole('alert')
+  expect(textContent).toMatch(/may still go through/)
+  expect(textContent).not.toMatch(/couldn't connect/)
+  expect(post.mock.calls[0][2]).toEqual({timeout: 30000})
+})
+
 test('says when it worked', async () => {
   jest.spyOn(axios, 'post').mockResolvedValue({
     data: {discordUser: {username: 'ada', discriminator: '1', email: 'a@b.c'}},

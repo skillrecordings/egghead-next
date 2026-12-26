@@ -13,7 +13,7 @@ if (allowsThirdPartyScripts()) {
 
 // Not logo@2x.png.
 const EMAIL =
-  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+x\.)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
+  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+(?:\.\d+)?x\.(?:png|jpe?g|gif|webp|avif|svg)(?!\.?[\w-]))[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
 
 /** What someone typed, in a search or in feedback, can hold an address. */
 function withoutEmails(value: any): any {
@@ -46,9 +46,6 @@ export const track = (
         resolve(true)
       }
 
-      const params = isFunction(paramsOrCallback)
-        ? {}
-        : withoutEmails(paramsOrCallback)
       const timeout = 1250
 
       if (isUndefined(callback) && isFunction(paramsOrCallback)) {
@@ -62,6 +59,10 @@ export const track = (
       setTimeout(politelyExit, timeout)
 
       console.error = store
+
+      const params = isFunction(paramsOrCallback)
+        ? {}
+        : withoutEmails(paramsOrCallback)
 
       if (window.ga) {
         window.ga('send', {
