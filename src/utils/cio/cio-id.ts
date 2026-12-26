@@ -3,7 +3,8 @@
 const CIO_ID_PATTERN = /^[A-Za-z0-9_\-@.]{1,100}$/
 
 // The ids Customer.io makes up itself, as in the `_cio_id` of its links, and as
-// its API takes them. Ours come from Rails and start with `co_`.
+// its API takes them. Those from Rails start with `co_`. A few old ones are
+// something else, so this only names what can't be ours.
 const CUSTOMER_IO_OWN_ID = /^(?:cio_.*|[0-9a-f]{16,20})$/i
 
 export const isCustomerIoOwnId = (id: string) => CUSTOMER_IO_OWN_ID.test(id)

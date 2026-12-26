@@ -232,6 +232,7 @@ describe('/api/cio-subscriber', () => {
     test.each([
       `cio_id=co_89fb0505ddca0; cio_id=${theirs}`,
       `cio_id=${theirs}; cio_id=co_89fb0505ddca0`,
+      `cio_id=${theirs}; cio_id=someone%40example.com`,
     ])('leaves ours next to it alone: %s', async (cookies) => {
       const res = await call(cookies)
       expect(res.headers['Set-Cookie']).toEqual([goneWithDomain])

@@ -63,9 +63,9 @@ function allowBriefReuse(res: NextApiResponse) {
  */
 function cookiesToRemove(cookies: string) {
   const ids = cookies
-    .split(/; */)
-    .filter((cookie) => cookie.startsWith(`${CIO_IDENTIFIER_KEY}=`))
-    .map((cookie) => cookie.slice(CIO_IDENTIFIER_KEY.length + 1))
+    .split(';')
+    .map((cookie) => serverCookie.parse(cookie)[CIO_IDENTIFIER_KEY])
+    .filter(Boolean)
   if (!ids.some(isCustomerIoOwnId)) return []
 
   const remove = (domain?: string) =>
