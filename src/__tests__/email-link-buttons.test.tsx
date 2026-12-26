@@ -63,16 +63,24 @@ describe.each([
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  test.each<[number | undefined, RegExp]>([
+  test.each<[number | undefined, RegExp, unknown?]>([
     [404, /no longer valid|has been used or has expired/],
     [400, /no longer valid|has been used or has expired/],
+    [409, /no longer valid|has been used or has expired/],
+    [
+      403,
+      /no longer valid|has been used or has expired/,
+      {error: 'You are not allowed'},
+    ],
     [403, /^Please sign in, then open the link in your email again/],
     [500, /Try again in a moment/],
     [undefined, /Try again in a moment/],
-  ])('fails with %p', async (status, message) => {
+  ])('fails with %p', async (status, message, data = '') => {
     jest
       .spyOn(axios, 'patch')
-      .mockRejectedValue(status ? {response: {status}} : new Error('No answer'))
+      .mockRejectedValue(
+        status ? {response: {status, data}} : new Error('No answer'),
+      )
     confirm()
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(

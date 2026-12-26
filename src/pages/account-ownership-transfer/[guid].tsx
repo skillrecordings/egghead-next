@@ -130,8 +130,9 @@ const AccountOwnershipTransfer: React.FunctionComponent<
                   </span>
                   <p className="ml-8">
                     This account ownership transfer invitation is no longer
-                    valid. The owner of the account can issue a new invitation
-                    or you can reach out to{' '}
+                    valid, or it was sent to a different email address than the
+                    one you're signed in with. The owner of the account can
+                    issue a new invitation or you can reach out to{' '}
                     <a
                       className="font-bold underline transition-colors ease-in-out duration-150"
                       href="mailto:support@egghead.io"
@@ -165,7 +166,7 @@ const AccountOwnershipTransfer: React.FunctionComponent<
                     } else {
                       toast.error(
                         failure === 'invalid'
-                          ? 'This link for transferring account ownership is no longer valid. You can either request a new invite from the current account owner or reach out to support@egghead.io for help.'
+                          ? "This link for transferring account ownership is no longer valid, or it was sent to a different email address than the one you're signed in with. You can either request a new invite from the current account owner or reach out to support@egghead.io for help."
                           : LINK_PROBLEM_MESSAGE[failure],
                         {
                           duration: 6000,
