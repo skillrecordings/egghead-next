@@ -455,6 +455,10 @@ export default class Auth {
       // If the first look at the account fails, nobody is better than the last person.
       if (cookie.get(ACCESS_TOKEN_KEY) !== accessToken) {
         localStorage.removeItem(USER_KEY)
+        cookie.remove(EGGHEAD_USER_COOKIE_KEY, {
+          domain: process.env.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN,
+          path: '/',
+        })
       }
       keepCopy(ACCESS_TOKEN_KEY, accessToken)
       keepCopy(EXPIRES_AT_KEY, JSON.stringify(expiresAt))
