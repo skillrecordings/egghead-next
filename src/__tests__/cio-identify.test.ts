@@ -106,6 +106,32 @@ describe('/api/cio/identify/[id]', () => {
     expect(res.headers['Set-Cookie']).toContain('cio_id=someone-id')
   })
 
+  // /unsubscribed tells people it worked, so it has to know when it didn't.
+  test.each([{unsubscribed: true}, {unsubscribed_from_react: true}])(
+    'says so when an opt-out was not saved: %j',
+    async (body) => {
+      mockPut.mockRejectedValue(new Error('timeout'))
+      const res = await call('someone-id', body)
+
+      expect(res.statusCode).toBe(502)
+      expect(res.body).toBeUndefined()
+    },
+  )
+
+  test('says so when it does not know the list to opt out of', async () => {
+    const res = await call('someone-id', {'unsubscribed_from_a list': true})
+
+    expect(res.statusCode).toBe(502)
+  })
+
+  test('still answers as before when something else was not saved', async () => {
+    mockPut.mockRejectedValue(new Error('timeout'))
+    const res = await call('someone-id', {theme_preference: 'dark'})
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toEqual({id: 'someone-id'})
+  })
+
   test('accepts every attribute shape the repo sends', async () => {
     const attributes = {
       unsubscribed_from_newsletter: true,
