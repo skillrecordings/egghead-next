@@ -107,7 +107,7 @@ describe('/api/cio/identify/[id]', () => {
   })
 
   // /unsubscribed tells people it worked, so it has to know when it didn't.
-  test.each([{unsubscribed: true}, {unsubscribed_from_react: true}])(
+  test.each([{unsubscribed: true}, {unsubscribed_from_genai: true}])(
     'says so when an opt-out was not saved: %j',
     async (body) => {
       mockPut.mockRejectedValue(new Error('timeout'))
@@ -118,11 +118,18 @@ describe('/api/cio/identify/[id]', () => {
     },
   )
 
-  test('says so when it does not know the list to opt out of', async () => {
-    const res = await call('someone-id', {'unsubscribed_from_a list': true})
+  // Some mail scanners scramble the name.
+  test.each(['a list', 'trazf', 'constructor', 'Genai', ''])(
+    'says so when it does not know the list to opt out of: %p',
+    async (name) => {
+      const res = await call('someone-id', {
+        [`unsubscribed_from_${name}`]: true,
+      })
 
-    expect(res.statusCode).toBe(502)
-  })
+      expect(res.statusCode).toBe(502)
+      expect(putBody()).toEqual({_update: true})
+    },
+  )
 
   test('still answers as before when something else was not saved', async () => {
     mockPut.mockRejectedValue(new Error('timeout'))
@@ -134,7 +141,7 @@ describe('/api/cio/identify/[id]', () => {
 
   test('accepts every attribute shape the repo sends', async () => {
     const attributes = {
-      unsubscribed_from_newsletter: true,
+      unsubscribed_from_genai: true,
       theme_preference: 'dark',
       learner_score: 120,
       interested_in_lifetime_since: 1793059200,
@@ -266,7 +273,7 @@ describe('/api/cio/identify/[id]', () => {
   test('cookie-only callers cannot re-subscribe someone', async () => {
     await call('someone-id', {
       unsubscribed: false,
-      unsubscribed_from_newsletter: false,
+      unsubscribed_from_genai: false,
       theme_preference: 'dark',
     })
 
@@ -274,7 +281,7 @@ describe('/api/cio/identify/[id]', () => {
     const [[, , fields]] = loggedEvents('cio_identify_resubscribe_rejected')
     expect(fields).toEqual({
       cio_id: 'someone-id',
-      keys: ['unsubscribed', 'unsubscribed_from_newsletter'],
+      keys: ['unsubscribed', 'unsubscribed_from_genai'],
     })
   })
 
