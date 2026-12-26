@@ -57,10 +57,19 @@ test('knows the id in the link next to the one signed in', async () => {
   expect(mockSaveId).toHaveBeenCalledWith('link-id')
 })
 
-test.each(['', '?from=genai', '?cio_id=', '?cio_id=..', '?cio_id=a/b'])(
-  'has none when the link has none we can use: %p',
-  async (search) => {
-    expect(await open(search)).toBe('someone-id undefined')
+test.each(['', '?from=genai'])('has none without one: %p', async (search) => {
+  expect(await open(search)).toBe('someone-id undefined')
+})
+
+// The page must not take somebody else then.
+test.each(['', '..', 'a/b', 'a+b', 'cio_0a1b0c2d'])(
+  'knows that the link had one we cannot use: %p',
+  async (id) => {
+    const page = await openLink(`?from=genai&cio_id=${id}`)
+    expect(await open(page)).toBe('someone-id null')
+    expect(await open(page)).toBe('someone-id null')
+    expect(await open(`?cio_id=${id}`, '/pricing')).toBe('someone-id undefined')
+    expect(mockSaveId).not.toHaveBeenCalled()
   },
 )
 

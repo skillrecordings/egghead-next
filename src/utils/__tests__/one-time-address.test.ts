@@ -129,13 +129,13 @@ describe('an email link', () => {
     expect(window.location.href).toBe(`http://localhost${left}`)
     expect(page.allowsThirdPartyScripts()).toBe(true)
     expect(page.mailLinkId()).toBe('abc')
-    expect(page.mailLinkId()).toBe('')
+    expect(page.mailLinkId()).toBeUndefined()
   })
 
   it.each(['/a?my_cio_id=abc', '/a?x=cio_id', '/a?_cio_id=abc', '/a#cio_id=1'])(
     'leaves %s alone',
     (address) => {
-      expect(open(address).mailLinkId()).toBe('')
+      expect(open(address).mailLinkId()).toBeUndefined()
       expect(window.location.href).toBe(`http://localhost${address}`)
     },
   )
@@ -163,6 +163,34 @@ describe('an email link', () => {
     const page = open('/pricing?cio_id=')
     expect(window.sessionStorage).toHaveLength(0)
     expect(page.mailLinkId()).toBe('')
+  })
+
+  it('says that there was one without an id, also after a reload', () => {
+    const page = open('/unsubscribed?cio_id=')
+    delete window.__mailLinkId
+    expect(page.mailLinkId()).toBe('')
+    expect(page.mailLinkId()).toBeUndefined()
+  })
+
+  it.each([
+    ['navigate', '/pricing', undefined],
+    ['reload', '/pricing', 'abc'],
+    ['back_forward', '/pricing', 'abc'],
+    ['navigate', '/unsubscribed', 'abc'],
+  ])('is not for a later visit: %s to %s', (type, path, id) => {
+    const page = open(`${path}?cio_id=abc`)
+    delete window.__mailLinkId
+    const entries = performance.getEntriesByType
+    performance.getEntriesByType = () => [{type}] as any
+    expect(page.mailLinkId()).toBe(id)
+    performance.getEntriesByType = entries
+    expect(window.sessionStorage).toHaveLength(0)
+  })
+
+  it('is not kept with an address that has something else to hide', () => {
+    open('/pricing?show-as-user=a%40example.com&cio_id=abc')
+    expect(window.sessionStorage).toHaveLength(0)
+    expect(window.__mailLinkId).toBe('abc')
   })
 
   it('keeps what the router saved with the address', () => {
