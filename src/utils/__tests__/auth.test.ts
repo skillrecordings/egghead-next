@@ -309,6 +309,38 @@ describe('Auth.refreshUser', () => {
       expect([...mockCookieStore.keys()]).toEqual([])
       expect(localStorage.length).toBe(0)
     })
+
+    test('leaves nothing of them after the browser was closed', async () => {
+      const auth = new Auth()
+      await view(auth)
+      mockCookieStore.delete(ACCESS_TOKEN_KEY)
+
+      expect(auth.getAuthToken()).toBeUndefined()
+
+      expect([...mockCookieStore.keys()]).toEqual([])
+      expect(localStorage.length).toBe(0)
+    })
+
+    test('keeps the id of an email link opened after that', async () => {
+      const auth = new Auth()
+      await view(auth)
+      mockCookieStore.delete(ACCESS_TOKEN_KEY)
+      saveCioIdFromLink('co_from_a_link')
+
+      expect(auth.getAuthToken()).toBeUndefined()
+
+      expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('co_from_a_link')
+      expect(localStorage.length).toBe(0)
+      saveCioIdCookie(null)
+    })
+  })
+
+  test('a visitor who never viewed as anybody keeps their id', () => {
+    mockCookieStore.set(CIO_IDENTIFIER_KEY, 'co_visitor')
+
+    expect(new Auth().getAuthToken()).toBeUndefined()
+
+    expect(mockCookieStore.get(CIO_IDENTIFIER_KEY)).toBe('co_visitor')
   })
 
   test('uses the cookie as the auth source of truth when expiration metadata is missing', () => {
