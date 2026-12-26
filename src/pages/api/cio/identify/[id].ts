@@ -196,7 +196,7 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
         Authorization: `Basic ${ENCODED_CUSTOMER_IO_TRACKING_API_CREDENTIALS}`,
       }
 
-      await axios
+      const saved = await axios
         .put(
           `https://track.customer.io/api/v1/customers/${encodeURIComponent(
             id,
@@ -204,7 +204,22 @@ const cioIdentify = async (req: NextApiRequest, res: NextApiResponse) => {
           {...attributes, _update: true},
           {headers},
         )
-        .catch(() => {})
+        .then(
+          () => true,
+          () => false,
+        )
+
+      // /unsubscribed tells people it worked, so it has to know when it didn't.
+      const optOuts = Object.entries(req.body ?? {}).filter(
+        ([key, value]) => isUnsubscribeKey(key) && value === true,
+      )
+      if (optOuts.some(([key]) => !saved || !(key in attributes))) {
+        logEvent('error', 'cio_identify_opt_out_not_saved', {
+          reason: saved ? 'unknown_list' : 'write_failed',
+        })
+        res.status(502).end()
+        return
+      }
 
       const cioCookie = serverCookie.serialize(CIO_IDENTIFIER_KEY, id, {
         secure: process.env.NODE_ENV === 'production',
