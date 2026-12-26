@@ -138,7 +138,7 @@ const AFTER_NAME = new RegExp(
 const IN_JSON = new RegExp(`("(?:${NAMES})"\\s*:\\s*")[^"]+`, 'gi')
 // Not logo@2x.png.
 const EMAIL =
-  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+x\.)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
+  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)(?!\d+(?:\.\d+)?x\.(?:png|jpe?g|gif|webp|avif|svg)(?!\.?[\w-]))[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
 
 /** The page an address is for, without what's only for one person. */
 export function addressForLog(address: string) {
