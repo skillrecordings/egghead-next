@@ -63,7 +63,7 @@ beforeEach(() => {
   push.mockResolvedValue(true)
 })
 
-it('waits for the claim and viewer refresh before navigating to learn', async () => {
+it('waits for the claim and viewer refresh before going to the home page', async () => {
   let finishClaim: () => void = () => {
     throw new Error('claim not started')
   }
@@ -98,15 +98,7 @@ it('waits for the claim and viewer refresh before navigating to learn', async ()
   expect(push).not.toHaveBeenCalled()
 
   await act(async () => finishRefresh())
-  await waitFor(() =>
-    expect(push).toHaveBeenCalledWith({
-      pathname: '/learn/',
-      query: {
-        message: 'You have claimed the membership coupon.',
-        type: 'claimed',
-      },
-    }),
-  )
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -149,12 +141,9 @@ it.each([
     fireEvent.click(screen.getByText(/^Claim Your Membership/))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Your gift is claimed. Refresh the page to start watching.',
+      'Your gift is claimed. Go to the home page to start watching.',
     )
-    expect(screen.getByText('Refresh the page')).toHaveAttribute(
-      'href',
-      '/learn/',
-    )
+    expect(screen.getByText('Go to the home page')).toHaveAttribute('href', '/')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button')).toBeDisabled()
     fireEvent.click(screen.getByRole('button'))

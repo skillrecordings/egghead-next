@@ -10,6 +10,8 @@ import {
   consumeEmailChangeRequest,
   getEmailChangeRequest,
 } from '@/lib/email-change-requests'
+import OpenLinkAgain, {LINK_PROBLEM_MESSAGE} from '@/components/open-link-again'
+import {linkProblem} from '@/utils/rails-answer'
 
 export const getServerSideProps = withSSRLogging(async function (context: any) {
   const {token} = context.params
@@ -17,8 +19,11 @@ export const getServerSideProps = withSSRLogging(async function (context: any) {
     context.req.headers.cookie as string,
   )
 
+  const nothing = {validToken: false, newEmail: '', currentEmail: ''}
+  if (!eggheadToken) return {props: {...nothing, problem: 'login'}}
+
   try {
-    const data = await getEmailChangeRequest(token, eggheadToken || undefined)
+    const data = await getEmailChangeRequest(token, eggheadToken)
 
     const newEmail = data['new_email']
     const currentEmail = data['current_email']
@@ -31,13 +36,8 @@ export const getServerSideProps = withSSRLogging(async function (context: any) {
       },
     }
   } catch (e) {
-    return {
-      props: {
-        validToken: false,
-        newEmail: '',
-        currentEmail: '',
-      },
-    }
+    const problem = linkProblem(e)
+    return {props: {...nothing, ...(problem !== 'invalid' && {problem})}}
   }
 })
 
@@ -46,11 +46,16 @@ const EmailChangeRequest: React.FunctionComponent<
     validToken: boolean
     newEmail: string
     currentEmail: string
+    problem?: 'login' | 'unavailable'
   }>
-> = ({validToken, newEmail, currentEmail}) => {
+> = ({validToken, newEmail, currentEmail, problem}) => {
   const router = useRouter()
   const {token} = router.query
   const {setViewerEmail} = useViewer()
+
+  if (problem) {
+    return <OpenLinkAgain title="Email Change Request" problem={problem} />
+  }
 
   return (
     <LoginRequired>
@@ -150,8 +155,11 @@ const EmailChangeRequest: React.FunctionComponent<
                         router.replace('/user/profile')
                       }
                     } catch (e) {
+                      const failure = linkProblem(e)
                       toast.error(
-                        'This link for changing your email has been used or has expired. Feel free to request a new link.',
+                        failure === 'invalid'
+                          ? 'This link for changing your email has been used or has expired. Feel free to request a new link.'
+                          : LINK_PROBLEM_MESSAGE[failure],
                         {
                           duration: 6000,
                           icon: '❌',

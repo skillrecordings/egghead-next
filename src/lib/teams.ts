@@ -1,6 +1,7 @@
 import {getGraphQLClient} from '../utils/configured-graphql-client'
+import {railsRefusedSignIn} from '../utils/rails-answer'
 
-type TeamResponse = {data: Array<any> | undefined}
+type TeamResponse = {data: Array<any> | undefined; loginRequired?: boolean}
 
 export async function loadTeams(token: string): Promise<TeamResponse> {
   const query = /* GraphQL */ `
@@ -33,6 +34,6 @@ export async function loadTeams(token: string): Promise<TeamResponse> {
     return accounts
   } catch (e) {
     console.error(e)
-    return {data: undefined}
+    return {data: undefined, loginRequired: railsRefusedSignIn(e)}
   }
 }

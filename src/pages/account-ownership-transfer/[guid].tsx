@@ -12,8 +12,13 @@ import {
 } from '@/utils/auth'
 import {track} from '@/utils/analytics'
 import {useViewer} from '@/context/viewer-context'
+import OpenLinkAgain, {LINK_PROBLEM_MESSAGE} from '@/components/open-link-again'
+import {linkProblem, type LinkProblem} from '@/utils/rails-answer'
 
-async function confirmAccountOwnershipTransfer(guid: string) {
+/** Null when it worked. */
+async function confirmAccountOwnershipTransfer(
+  guid: string,
+): Promise<LinkProblem | null> {
   try {
     await axios.patch(
       `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/account_ownership_transfer_invitations/${guid}/accept_invite`,
@@ -23,15 +28,16 @@ async function confirmAccountOwnershipTransfer(guid: string) {
       },
     )
 
-    return true
+    return null
   } catch (e) {
-    return false
+    return linkProblem(e)
   }
 }
 
 type AccountOwnershipTransferData = {
   ownerEmail?: string
   validInvite: boolean
+  problem?: 'login' | 'unavailable'
 }
 
 export const getServerSideProps: GetServerSideProps = withSSRLogging(
@@ -40,6 +46,10 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
     const {eggheadToken} = getTokenFromCookieHeaders(
       context.req.headers.cookie as string,
     )
+
+    if (!eggheadToken) {
+      return {props: {validInvite: false, problem: 'login'}}
+    }
 
     try {
       const {data}: {data: {owner_email: string}} = await axios.get(
@@ -58,17 +68,29 @@ export const getServerSideProps: GetServerSideProps = withSSRLogging(
         },
       }
     } catch (e) {
-      return {props: {validInvite: false}}
+      const problem = linkProblem(e)
+      return {
+        props: {
+          validInvite: false,
+          ...(problem !== 'invalid' && {problem}),
+        },
+      }
     }
   },
 )
 
 const AccountOwnershipTransfer: React.FunctionComponent<
   React.PropsWithChildren<AccountOwnershipTransferData>
-> = ({validInvite, ownerEmail}) => {
+> = ({validInvite, ownerEmail, problem}) => {
   const {viewer} = useViewer()
   const router = useRouter()
   const {guid} = router.query
+
+  if (problem) {
+    return (
+      <OpenLinkAgain title="Account Ownership Transfer" problem={problem} />
+    )
+  }
 
   return (
     <LoginRequired>
@@ -130,17 +152,21 @@ const AccountOwnershipTransfer: React.FunctionComponent<
                     }`}
                   disabled={!validInvite}
                   onClick={async () => {
-                    const transferSucceeded =
-                      await confirmAccountOwnershipTransfer(guid as string)
+                    const failure = await confirmAccountOwnershipTransfer(
+                      guid as string,
+                    )
+                    const transferSucceeded = failure === null
 
-                    if (transferSucceeded === true) {
+                    if (failure === null) {
                       toast.success('You are now the owner of this account.', {
                         icon: '✅',
                       })
                       router.replace('/user/profile')
                     } else {
                       toast.error(
-                        'This link for transferring account ownership is no longer valid. You can either request a new invite from the current account owner or reach out to support@egghead.io for help.',
+                        failure === 'invalid'
+                          ? 'This link for transferring account ownership is no longer valid. You can either request a new invite from the current account owner or reach out to support@egghead.io for help.'
+                          : LINK_PROBLEM_MESSAGE[failure],
                         {
                           duration: 6000,
                           icon: '❌',

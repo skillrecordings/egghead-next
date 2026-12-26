@@ -236,7 +236,13 @@ export const getServerSideProps: GetServerSideProps<TeamPageProps> =
       context.req.headers.cookie as string,
     )
 
-    const {data: teams = []} = await loadTeams(eggheadToken)
+    const {data: teams = [], loginRequired} = eggheadToken
+      ? await loadTeams(eggheadToken)
+      : {loginRequired: true}
+
+    if (loginRequired) {
+      return {redirect: {destination: '/login', permanent: false}}
+    }
 
     const fetchedTeam = find(teams, (team) => team.capacity > 0)
 
