@@ -10,8 +10,7 @@ import {NextSeo} from 'next-seo'
 import ActiveSale from '@/components/workshop/cursor/active-sale'
 
 import CtaSection from '@/components/workshop/shared/cta-section'
-import {useViewer} from '@/context/viewer-context'
-import {trpc} from '@/app/_trpc/client'
+import {useWorkshopSale} from '@/components/workshop/shared/use-workshop-sale'
 import Markdown from '@/components/markdown'
 import Image from 'next/image'
 import {useTheme} from 'next-themes'
@@ -28,26 +27,12 @@ export const TEAM_WORKSHOP_FEATURES = [
 
 const WorkshopPage = () => {
   const formRef = useRef<SignUpFormRef>(null)
-  const {data: liveWorkshop, isLoading: isLiveWorkshopLoading} =
-    trpc.featureFlag.getLiveWorkshop.useQuery({
-      flag: 'featureFlagCursorWorkshopSale',
-    })
-
-  const {viewer} = useViewer()
+  const sale = useWorkshopSale('featureFlagCursorWorkshopSale')
   const {theme} = useTheme()
   const [mounted, setMounted] = useState(false)
 
-  const {data: subscription} = trpc.stripe.getSubscription.useQuery({
-    subscriptionId:
-      viewer?.accounts[0]?.subscriptions[0]?.stripe_subscription_id,
-  })
-  const islifeTimeSubscriber = viewer?.roles?.includes('lifetime_subscriber')
-  const isyearlyPro = subscription?.items.data[0].plan.interval === 'year'
-
   // When mounted on client, now we can show the UI
   useEffect(() => setMounted(true), [])
-
-  const saleisActive = liveWorkshop?.isSaleLive ?? false
 
   const LIVE_WORKSHOP_FEATURES = [
     'Live Q&A with John Lindquist',
@@ -64,8 +49,8 @@ const WorkshopPage = () => {
         <div className="relative">
           <Hero
             formRef={formRef}
-            saleisActive={saleisActive}
-            workshop={liveWorkshop}
+            saleisActive={sale.isSaleLive}
+            workshop={sale.workshop}
           />
           <TestimonialBar />
           <section className="z-10 relative">
@@ -156,16 +141,14 @@ By the end of the workshop, you'll gain the skills needed to confidently use AI 
         {/* <WorkshopStructure /> */}
 
         <CtaSection
-          saleisActive={saleisActive}
+          saleisActive={sale.isSaleLive}
           ref={formRef}
           SaleClosedUi={<SignUpForm />}
           ActiveSaleUi={
             <ActiveSale
-              hasProDiscount={islifeTimeSubscriber || isyearlyPro}
+              {...sale}
               workshopFeatures={LIVE_WORKSHOP_FEATURES}
               teamWorkshopFeatures={TEAM_WORKSHOP_FEATURES}
-              workshop={liveWorkshop}
-              isLiveWorkshopLoading={isLiveWorkshopLoading}
             />
           }
         />

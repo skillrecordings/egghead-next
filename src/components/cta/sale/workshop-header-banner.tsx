@@ -6,11 +6,11 @@ import analytics from '@/utils/analytics'
 import {usePathname} from 'next/navigation'
 import CountdownTimer from './countdown-timer'
 import {isEarlyBirdActive} from '@/utils/workshop'
-import type {LiveWorkshop} from '@/types'
+import type {BannerWorkshop} from '@/types'
 
 interface WorkshopSaleHeaderBannerProps {
   isEnabled?: boolean
-  workshopDateAndTime?: LiveWorkshop
+  workshopDateAndTime?: BannerWorkshop
   workshopPath: string
   workshopTitle: string
   // When true, show the workshop date instead of a live countdown timer.
@@ -20,7 +20,7 @@ interface WorkshopSaleHeaderBannerProps {
 // Builds a short, readable date label from the workshop fields. These come
 // from the feature flag already formatted for display (e.g. "Friday, June 26"),
 // so we render them as-is rather than parsing them as timestamps.
-function buildDateLabel(workshop?: LiveWorkshop): string {
+function buildDateLabel(workshop?: BannerWorkshop): string {
   if (!workshop) return ''
   const time = workshop.startTime
     ? workshop.timeZone

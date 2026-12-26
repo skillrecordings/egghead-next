@@ -26,6 +26,43 @@ export const LiveWorkshopSchema = z
   .optional()
 export type LiveWorkshop = z.infer<typeof LiveWorkshopSchema>
 
+export const BannerWorkshopSchema = LiveWorkshopSchema.unwrap().pick({
+  date: true,
+  startTime: true,
+  timeZone: true,
+  utcOffset: true,
+  isEarlyBird: true,
+  earlyBirdEndDate: true,
+  bannerMessage: true,
+  earlyBirdBannerMessage: true,
+})
+export type BannerWorkshop = z.infer<typeof BannerWorkshopSchema>
+
+/** What a workshop's page shows to anybody. */
+export type WorkshopForSale = Pick<
+  NonNullable<LiveWorkshop>,
+  | 'date'
+  | 'startTime'
+  | 'timeZone'
+  | 'utcOffset'
+  | 'endTime'
+  | 'isSaleLive'
+  | 'isEuFriendly'
+  | 'isEarlyBird'
+  | 'workshopPrice'
+  | 'stripePaymentLink'
+  | 'stripeEarlyBirdMemberDiscount'
+  | 'stripeMemberDiscount'
+  | 'stripeEarlyBirdNonMemberDiscount'
+> & {couponCode: string | null}
+
+/** The price for one visitor. */
+export type WorkshopOffer = {
+  isYearlyMember: boolean
+  isMonthlyOrQuarterly: boolean
+  couponCode: string | null
+}
+
 export type Resource = {
   title: string
   slug: string

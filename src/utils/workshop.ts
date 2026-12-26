@@ -1,4 +1,4 @@
-import {LiveWorkshop} from '@/types'
+import type {BannerWorkshop} from '@/types'
 
 /**
  * Checks if early bird pricing is currently active based on the earlyBirdEndDate.
@@ -8,7 +8,12 @@ import {LiveWorkshop} from '@/types'
  * @param workshop - The workshop data containing early bird information
  * @returns true if early bird pricing is active, false otherwise
  */
-export function isEarlyBirdActive(workshop?: LiveWorkshop): boolean {
+export function isEarlyBirdActive(
+  workshop?: Pick<
+    BannerWorkshop,
+    'isEarlyBird' | 'earlyBirdEndDate' | 'utcOffset'
+  >,
+): boolean {
   if (!workshop) return false
 
   // If earlyBirdEndDate is set, use date-based logic

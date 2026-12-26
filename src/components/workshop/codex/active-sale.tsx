@@ -1,124 +1,12 @@
 import {AsteriskIcon} from 'lucide-react'
 import Link from 'next/link'
 import TimeAndLocation from '../shared/time-and-location'
-import {useCommerceMachine} from '@/hooks/use-commerce-machine'
-import {get, isEmpty} from 'lodash'
+import {useWorkshopCoupon} from '@/components/workshop/shared/use-workshop-coupon'
 import WorkshopParityCouponMessage from '@/components/workshop/shared/parity-coupon-message'
-import {Coupon} from '@/types'
-import {useState, useMemo, useEffect} from 'react'
+import type {Coupon, WorkshopForSale} from '@/types'
+import {useState} from 'react'
 import {ContactForm} from '@/components/workshop/codex/contact-form'
-import {LiveWorkshop} from '@/types'
 import Spinner from '@/components/spinner'
-import {isEarlyBirdActive} from '@/utils/workshop'
-
-interface UseWorkshopCouponProps {
-  hasYearlyProDiscount: boolean
-  workshop: LiveWorkshop
-}
-
-interface UseWorkshopCouponReturn {
-  couponToApply: {
-    queryParam: string
-    type:
-      | 'earlyBird-member'
-      | 'earlyBird-non-member'
-      | 'member'
-      | 'non-member'
-      | 'ppp'
-  }
-  isPPPApplied: boolean
-  pppCouponAvailable: boolean
-  countryName: string | undefined
-  parityCoupon: Coupon | undefined
-  onApplyParityCoupon: () => void
-  onDismissParityCoupon: () => void
-}
-
-function useWorkshopCoupon({
-  hasYearlyProDiscount,
-  workshop,
-}: UseWorkshopCouponProps): UseWorkshopCouponReturn {
-  const {availableCoupons} = useCommerceMachine()
-
-  const isEarlyBird = isEarlyBirdActive(workshop)
-
-  const baseCoupon = useMemo(() => {
-    switch (true) {
-      case hasYearlyProDiscount && isEarlyBird:
-        return {
-          queryParam: `?prefilled_promo_code=${workshop?.stripeEarlyBirdMemberCouponCode}`,
-          type: 'earlyBird-member' as const,
-        }
-      case isEarlyBird:
-        return {
-          queryParam: `?prefilled_promo_code=${workshop?.stripeEarlyBirdCouponCode}`,
-          type: 'earlyBird-non-member' as const,
-        }
-      case hasYearlyProDiscount:
-        return {
-          queryParam: `?prefilled_promo_code=${workshop?.stripeMemberCouponCode}`,
-          type: 'member' as const,
-        }
-      default:
-        return {
-          queryParam: ``,
-          type: 'non-member' as const,
-        }
-    }
-  }, [
-    hasYearlyProDiscount,
-    isEarlyBird,
-    workshop?.stripeEarlyBirdMemberCouponCode,
-    workshop?.stripeEarlyBirdCouponCode,
-    workshop?.stripeMemberCouponCode,
-  ])
-
-  const [isPPPApplied, setIsPPPApplied] = useState(false)
-  const [couponToApply, setCouponToApply] =
-    useState<UseWorkshopCouponReturn['couponToApply']>(baseCoupon)
-
-  useEffect(() => {
-    if (!isPPPApplied) {
-      console.log(
-        'Effect running: Updating couponToApply based on new baseCoupon',
-        baseCoupon,
-      )
-      setCouponToApply(baseCoupon)
-    } else {
-      console.log('Effect running: PPP is applied, not updating couponToApply')
-    }
-  }, [baseCoupon, isPPPApplied])
-
-  const parityCoupon = availableCoupons?.['ppp']
-  const countryCode = get(parityCoupon, 'coupon_region_restricted_to')
-  const countryName = get(parityCoupon, 'coupon_region_restricted_to_name')
-
-  const pppCouponAvailable =
-    !isEmpty(countryName) && !isEmpty(countryCode) && !isEmpty(parityCoupon)
-
-  const onApplyParityCoupon = () => {
-    setIsPPPApplied(true)
-    setCouponToApply({
-      queryParam: `?prefilled_promo_code=${parityCoupon?.coupon_code}`,
-      type: 'ppp' as const,
-    })
-  }
-
-  const onDismissParityCoupon = () => {
-    setIsPPPApplied(false)
-    setCouponToApply(baseCoupon)
-  }
-
-  return {
-    couponToApply,
-    isPPPApplied,
-    pppCouponAvailable,
-    countryName,
-    parityCoupon,
-    onApplyParityCoupon,
-    onDismissParityCoupon,
-  }
-}
 
 const CheckIcon = () => {
   return (
@@ -145,13 +33,15 @@ const ActiveSale = ({
   workshopFeatures,
   teamWorkshopFeatures,
   workshop,
+  couponCode,
   isLiveWorkshopLoading,
 }: {
   hasYearlyProDiscount: boolean
   isMonthlyOrQuarterly?: boolean
   workshopFeatures: string[]
   teamWorkshopFeatures: string[]
-  workshop: LiveWorkshop
+  workshop: WorkshopForSale | null
+  couponCode: string | null
   isLiveWorkshopLoading: boolean
 }) => {
   const {
@@ -162,7 +52,7 @@ const ActiveSale = ({
     parityCoupon,
     onApplyParityCoupon,
     onDismissParityCoupon,
-  } = useWorkshopCoupon({hasYearlyProDiscount, workshop})
+  } = useWorkshopCoupon({workshop, hasYearlyProDiscount, couponCode})
 
   const paymentLink = `${workshop?.stripePaymentLink}${couponToApply.queryParam}`
 
@@ -242,7 +132,7 @@ const TieredPricing = ({
     queryParam: string
     type: string
   }
-  workshop: LiveWorkshop
+  workshop: WorkshopForSale | null
   isLiveWorkshopLoading: boolean
   hasYearlyProDiscount?: boolean
   isMonthlyOrQuarterly?: boolean
@@ -258,7 +148,7 @@ const TieredPricing = ({
   // Calculate prices
   const basePriceRaw = Number(workshop?.workshopPrice)
   const basePrice = Number.isFinite(basePriceRaw) ? basePriceRaw : 400
-  const isEarlyBird = isEarlyBirdActive(workshop)
+  const isEarlyBird = Boolean(workshop?.isEarlyBird)
 
   // Non-member pricing
   const nonMemberDiscountRaw = Number(
@@ -447,7 +337,7 @@ function SinglePurchaseUI({
   hasYearlyProDiscount?: boolean
   isMonthlyOrQuarterly?: boolean
   workshopFeatures: string[]
-  workshop: LiveWorkshop
+  workshop: WorkshopForSale | null
   paymentLink: string
   parityCoupon: Coupon | undefined
   isLiveWorkshopLoading: boolean
@@ -490,7 +380,8 @@ function SinglePurchaseUI({
               ))}
             </ul>
             <a
-              href={paymentLink}
+              href={isLiveWorkshopLoading ? undefined : paymentLink}
+              aria-disabled={isLiveWorkshopLoading}
               target="_blank"
               rel="noopener noreferrer"
               className="relative inline-flex items-center justify-center rounded-md text-base transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none ring-offset-background h-10 py-2 px-4 w-full bg-blue-500 text-white font-semibold"

@@ -12,7 +12,7 @@ const BossEmailPage = () => {
   const [copied, setCopied] = useState(false)
 
   const {data: liveWorkshop, isLoading: isLiveWorkshopLoading} =
-    trpc.featureFlag.getLiveWorkshop.useQuery({
+    trpc.featureFlag.workshopForSale.useQuery({
       flag: 'featureFlagClaudeCodeWorkshopSale',
     })
 

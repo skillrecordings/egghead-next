@@ -1,6 +1,6 @@
 import {getFeatureFlag, getSaleBannerFeatureFlag} from '@/lib/feature-flags'
 import {type LogContext} from '@/utils/structured-log'
-import {LiveWorkshopSchema} from '@/types'
+import {BannerWorkshopSchema} from '@/types'
 import type {HeaderBannerData} from '@/components/app/header/banner-data'
 
 export async function getHeaderBannerData(
@@ -75,16 +75,16 @@ export async function getHeaderBannerData(
   ])
 
   const parsedCursorWorkshop = cursorWorkshopRaw
-    ? LiveWorkshopSchema.safeParse(cursorWorkshopRaw)
+    ? BannerWorkshopSchema.safeParse(cursorWorkshopRaw)
     : {success: true as const, data: undefined}
   const parsedClaudeWorkshop = claudeCodeWorkshopRaw
-    ? LiveWorkshopSchema.safeParse(claudeCodeWorkshopRaw)
+    ? BannerWorkshopSchema.safeParse(claudeCodeWorkshopRaw)
     : {success: true as const, data: undefined}
   const parsedCodexWorkshop = codexWorkshopRaw
-    ? LiveWorkshopSchema.safeParse(codexWorkshopRaw)
+    ? BannerWorkshopSchema.safeParse(codexWorkshopRaw)
     : {success: true as const, data: undefined}
   const parsedSoftwareFactoryWorkshop = softwareFactoryWorkshopRaw
-    ? LiveWorkshopSchema.safeParse(softwareFactoryWorkshopRaw)
+    ? BannerWorkshopSchema.safeParse(softwareFactoryWorkshopRaw)
     : {success: true as const, data: undefined}
 
   return {

@@ -1,6 +1,6 @@
 import React from 'react'
 import PPPPricingDemo from './ppp-pricing-demo'
-import {LiveWorkshop} from '@/types'
+import type {WorkshopForSale} from '@/types'
 
 export default {
   title: 'Workshop/Claude Code/PPP Pricing Demo',
@@ -17,7 +17,7 @@ export default {
 }
 
 // Demo data
-const mockWorkshop: LiveWorkshop = {
+const mockWorkshop: WorkshopForSale = {
   date: '2024-01-15',
   startTime: '10:00 AM',
   timeZone: 'EST',
@@ -25,12 +25,9 @@ const mockWorkshop: LiveWorkshop = {
   endTime: '2:00 PM',
   isSaleLive: true,
   isEuFriendly: true,
-  productId: 'workshop_claude_code',
+  couponCode: 'EARLY_75',
   workshopPrice: '400',
   stripePaymentLink: 'https://buy.stripe.com/test',
-  stripeEarlyBirdMemberCouponCode: 'EARLY_MEMBER_150',
-  stripeMemberCouponCode: 'MEMBER_100',
-  stripeEarlyBirdCouponCode: 'EARLY_75',
   stripeEarlyBirdMemberDiscount: '150',
   stripeMemberDiscount: '100',
   stripeEarlyBirdNonMemberDiscount: '75',
