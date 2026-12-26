@@ -10,6 +10,26 @@ declare global {
   }
 }
 
+// The page and our own log share these.
+const VALUES = [
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'token',
+  'code',
+  'session_id',
+  'show-as-user',
+  'email',
+]
+const PATHS = [
+  'redirect',
+  'discord/callback',
+  'team-invite',
+  'gifts/claim',
+  'account-ownership-transfer',
+  'email-change-request',
+]
+
 /**
  * Goes first in <head>, before every other script. It's plain old JavaScript
  * because nothing compiles it.
@@ -22,8 +42,8 @@ declare global {
  * listener comes before the routers' own, so they don't see the move.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
-  var values = /[?#&](access_token|refresh_token|id_token|token|code|session_id|show-as-user|email)=/i;
-  var paths = /^\\/+(redirect|discord\\/callback|team-invite|gifts\\/claim|account-ownership-transfer|email-change-request)(\\/|$)/i;
+  var values = /[?#&](${VALUES.join('|')})=/i;
+  var paths = /^\\/+(${PATHS.join('|').replace(/\//g, '\\/')})(\\/|$)/i;
   function oneTime() {
     return paths.test(location.pathname) || values.test(location.search + location.hash.replace('#', '&'));
   }
@@ -97,4 +117,38 @@ export function forgetSignInReturn() {
   }
   kept = ''
   keptUser = ''
+}
+
+const HIDDEN = '[hidden]'
+// An address inside another one, as in ?next=, has its marks encoded. The
+// limits keep these quick on a long text.
+const SLASH = '(?:\\/|%2F){1,8}'
+const PAGES = PATHS.join('|').replace(/\//g, SLASH)
+const AFTER_PATH = new RegExp(
+  `(${SLASH}(?:${PAGES})${SLASH})[^?#&\\s"'<>)]+`,
+  'gi',
+)
+const AFTER_NAME = new RegExp(
+  `((?:^|[?&#\\s]|%3F|%26|%23)(?:${VALUES.join('|')})(?:=|%3D))[^&#\\s"'<>)]+`,
+  'gi',
+)
+const IN_JSON = new RegExp(`("(?:${VALUES.join('|')})"\\s*:\\s*")[^"]+`, 'gi')
+const EMAIL =
+  /[^\s@"'<>()=&?/:,]{1,100}(?:@|%40)[^\s@"'<>()=&?/:,]{1,100}\.[a-z]{2,20}/gi
+
+/** The page an address is for, without what's only for one person. */
+export function addressForLog(address: string) {
+  const page = address.replace(AFTER_PATH, `$1${HIDDEN}`)
+  // Next can repeat that part in the query, by a name of its own.
+  const whole =
+    page === address
+      ? page
+      : page.replace(/([?&][^=&#\s]{1,100}=)[^&#\s]+/g, `$1${HIDDEN}`)
+  return whole.replace(AFTER_NAME, `$1${HIDDEN}`).replace(EMAIL, '[email]')
+}
+
+/** What an error says, without addresses that are only for one person. */
+export function errorForLog(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error)
+  return addressForLog(message).replace(IN_JSON, `$1${HIDDEN}`)
 }
