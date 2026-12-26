@@ -1,4 +1,4 @@
-import type {LiveWorkshop} from '@/types'
+import type {BannerWorkshop} from '@/types'
 
 export type HeaderBannerData = {
   lifetimeSaleEnabled: boolean
@@ -7,8 +7,8 @@ export type HeaderBannerData = {
   codexWorkshopSaleEnabled: boolean
   softwareFactoryWorkshopSaleEnabled: boolean
   cursorWorkshopEarlyBirdEnabled: boolean
-  cursorWorkshop: LiveWorkshop | null
-  claudeCodeWorkshop: LiveWorkshop | null
-  codexWorkshop: LiveWorkshop | null
-  softwareFactoryWorkshop: LiveWorkshop | null
+  cursorWorkshop: BannerWorkshop | null
+  claudeCodeWorkshop: BannerWorkshop | null
+  codexWorkshop: BannerWorkshop | null
+  softwareFactoryWorkshop: BannerWorkshop | null
 }

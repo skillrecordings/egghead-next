@@ -1,9 +1,9 @@
 'use client'
 import * as React from 'react'
-import {LiveWorkshop} from '@/types'
+import type {BannerWorkshop} from '@/types'
 
 interface CountdownTimerProps {
-  targetDate: LiveWorkshop
+  targetDate?: BannerWorkshop
 }
 
 interface TimeLeft {

@@ -9,8 +9,7 @@ import {NextSeo} from 'next-seo'
 import ActiveSale from '@/components/workshop/claude-code/active-sale'
 
 import CtaSection from '@/components/workshop/shared/cta-section'
-import {useViewer} from '@/context/viewer-context'
-import {trpc} from '@/app/_trpc/client'
+import {useWorkshopSale} from '@/components/workshop/shared/use-workshop-sale'
 import Markdown from '@/components/markdown'
 import Testimonial from '@/components/workshop/shared/testimonial'
 import WorkshopHistory from '@/components/workshop/claude-code/workshop-history'
@@ -27,33 +26,11 @@ export const TEAM_WORKSHOP_FEATURES = [
 
 const WorkshopPage = () => {
   const formRef = useRef<SignUpFormRef>(null)
-  const {data: liveWorkshop, isLoading: isLiveWorkshopLoading} =
-    trpc.featureFlag.getLiveWorkshop.useQuery({
-      flag: 'featureFlagClaudeCodeWorkshopSale',
-    })
-
-  const {viewer} = useViewer()
+  const sale = useWorkshopSale('featureFlagClaudeCodeWorkshopSale')
   const [mounted, setMounted] = useState(false)
-
-  const {data: subscription} = trpc.stripe.getSubscription.useQuery({
-    subscriptionId:
-      viewer?.accounts[0]?.subscriptions[0]?.stripe_subscription_id,
-  })
-  const islifeTimeSubscriber = viewer?.roles?.includes('lifetime_subscriber')
-  const subscriptionInterval = subscription?.items?.data?.[0]?.plan?.interval
-  const subscriptionIntervalCount =
-    subscription?.items?.data?.[0]?.plan?.interval_count
-  const isyearlyPro = subscriptionInterval === 'year'
-  const isMonthlyorQuarterlyPro =
-    subscriptionInterval === 'month' &&
-    (subscriptionIntervalCount === 1 || subscriptionIntervalCount === 3)
-  const hasYearlyProDiscount = islifeTimeSubscriber || isyearlyPro
 
   // When mounted on client, now we can show the UI
   useEffect(() => setMounted(true), [])
-
-  console.log('liveWorkshop', liveWorkshop)
-  const saleisActive = liveWorkshop?.isSaleLive ?? false
 
   const LIVE_WORKSHOP_FEATURES = [
     'Live Q&A with John Lindquist',
@@ -70,8 +47,8 @@ const WorkshopPage = () => {
         <div className="relative">
           <Hero
             formRef={formRef}
-            saleisActive={saleisActive}
-            workshop={liveWorkshop}
+            saleisActive={sale.isSaleLive}
+            workshop={sale.workshop}
           />
           <section className="z-10 relative pb-8">
             <h2 className="mt-10 sm:mt-20 mb-10 lg:text-3xl sm:text-2xl text-xl font-bold dark:text-white text-center text-balance">
@@ -254,17 +231,14 @@ Plus John's personal collection of battle-tested scripts, keyboard shortcuts, an
         <WorkshopHistory />
 
         <CtaSection
-          saleisActive={saleisActive}
+          saleisActive={sale.isSaleLive}
           ref={formRef}
           SaleClosedUi={<SignUpForm />}
           ActiveSaleUi={
             <ActiveSale
-              hasYearlyProDiscount={hasYearlyProDiscount}
-              isMonthlyOrQuarterly={isMonthlyorQuarterlyPro}
+              {...sale}
               workshopFeatures={LIVE_WORKSHOP_FEATURES}
               teamWorkshopFeatures={TEAM_WORKSHOP_FEATURES}
-              workshop={liveWorkshop}
-              isLiveWorkshopLoading={isLiveWorkshopLoading}
             />
           }
         />

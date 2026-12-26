@@ -5,7 +5,7 @@ import '../shared/styles.css'
 import Image from 'next/image'
 import {Button} from '@/ui'
 import TimeAndLocation from '../shared/time-and-location'
-import type {LiveWorkshop} from '@/types'
+import type {WorkshopForSale} from '@/types'
 
 export interface SignUpFormRef {
   focus: () => void
@@ -119,7 +119,7 @@ function scrollToSignup(
 interface HeroProps {
   formRef: React.RefObject<SignUpFormRef | null>
   saleisActive: boolean
-  workshop: LiveWorkshop
+  workshop: WorkshopForSale | null
 }
 
 export default function Hero({formRef, saleisActive, workshop}: HeroProps) {

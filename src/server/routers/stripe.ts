@@ -10,11 +10,7 @@ import {z} from 'zod'
 import {stripe} from '../../utils/stripe'
 import {Stripe} from 'stripe'
 import {findStripeCustomerIdByEmail} from '../../utils/stripe-customer'
-import {
-  assertOwnsStripeCustomer,
-  stripeIdOf,
-  viewerStripeCustomers,
-} from '../stripe-ownership'
+import {stripeIdOf} from '../stripe-ownership'
 import {workshopTransactionsForViewer} from '../workshop-transactions'
 
 export const stripeRouter = router({
@@ -105,33 +101,6 @@ export const stripeRouter = router({
         customer: publicCustomer(customer),
         session: publicSession(session),
         charge: null,
-      }
-    }),
-  getSubscription: baseProcedure
-    .input(
-      z.object({
-        subscriptionId: z.string().optional(),
-      }),
-    )
-    .query(async ({input, ctx}) => {
-      if (!input.subscriptionId) return null
-      const viewer = await viewerStripeCustomers(ctx?.userToken)
-      const subscription = await stripe.subscriptions.retrieve(
-        input.subscriptionId,
-      )
-      assertOwnsStripeCustomer(viewer, stripeIdOf(subscription.customer))
-      // The workshop pages only read the billing interval.
-      return {
-        id: subscription.id,
-        status: subscription.status,
-        items: {
-          data: subscription.items.data.map((item) => ({
-            plan: {
-              interval: item.plan?.interval,
-              interval_count: item.plan?.interval_count,
-            },
-          })),
-        },
       }
     }),
   workshopTransactionsForCurrent: baseProcedure.query(({ctx}) =>

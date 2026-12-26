@@ -32,7 +32,7 @@ const WorkshopCTA: React.FC<WorkshopCTAProps> = ({
   instructor,
 }) => {
   const {data: liveWorkshop, isLoading: isLiveWorkshopLoading} =
-    trpc.featureFlag.getLiveWorkshop.useQuery({
+    trpc.featureFlag.workshopForSale.useQuery({
       flag: featureFlagName,
     })
 

@@ -9,8 +9,7 @@ import SignUpForm from '@/components/workshop/software-factory/signup-form'
 import Testimonials from '@/components/workshop/software-factory/testimonials'
 import ActiveSale from '@/components/workshop/software-factory/active-sale'
 import CtaSection from '@/components/workshop/shared/cta-section'
-import {trpc} from '@/app/_trpc/client'
-import {useViewer} from '@/context/viewer-context'
+import {useWorkshopSale} from '@/components/workshop/shared/use-workshop-sale'
 
 const SOFTWARE_FACTORY_WORKSHOP_SALE_FLAG =
   'featureFlagSoftwareFactoryWorkshopSale'
@@ -34,29 +33,7 @@ const TEAM_WORKSHOP_FEATURES = [
 ]
 
 const SoftwareFactoryWorkshopPage = () => {
-  const {data: liveWorkshop, isLoading: isLiveWorkshopLoading} =
-    trpc.featureFlag.getLiveWorkshop.useQuery({
-      flag: SOFTWARE_FACTORY_WORKSHOP_SALE_FLAG,
-    })
-
-  const {viewer} = useViewer()
-
-  const {data: subscription} = trpc.stripe.getSubscription.useQuery({
-    subscriptionId:
-      viewer?.accounts[0]?.subscriptions[0]?.stripe_subscription_id,
-  })
-
-  const isLifetimeSubscriber = viewer?.roles?.includes('lifetime_subscriber')
-  const subscriptionInterval = subscription?.items?.data?.[0]?.plan?.interval
-  const subscriptionIntervalCount =
-    subscription?.items?.data?.[0]?.plan?.interval_count
-  const isYearlyPro = subscriptionInterval === 'year'
-  const isMonthlyOrQuarterlyPro =
-    subscriptionInterval === 'month' &&
-    (subscriptionIntervalCount === 1 || subscriptionIntervalCount === 3)
-  const hasYearlyProDiscount = isLifetimeSubscriber || isYearlyPro
-
-  const saleisActive = liveWorkshop?.isSaleLive ?? false
+  const sale = useWorkshopSale(SOFTWARE_FACTORY_WORKSHOP_SALE_FLAG)
 
   return (
     <main className="relative min-h-screen bg-white dark:bg-gray-900">
@@ -69,16 +46,13 @@ const SoftwareFactoryWorkshopPage = () => {
       </div>
 
       <CtaSection
-        saleisActive={saleisActive}
+        saleisActive={sale.isSaleLive}
         SaleClosedUi={<SignUpForm />}
         ActiveSaleUi={
           <ActiveSale
-            hasYearlyProDiscount={hasYearlyProDiscount}
-            isMonthlyOrQuarterly={isMonthlyOrQuarterlyPro}
+            {...sale}
             workshopFeatures={LIVE_WORKSHOP_FEATURES}
             teamWorkshopFeatures={TEAM_WORKSHOP_FEATURES}
-            workshop={liveWorkshop}
-            isLiveWorkshopLoading={isLiveWorkshopLoading}
           />
         }
       />

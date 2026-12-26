@@ -7,7 +7,7 @@ import '../shared/styles.css'
 import Image from 'next/image'
 import {Button} from '@/ui'
 import TimeAndLocation from '../shared/time-and-location'
-import {LiveWorkshop} from '@/types'
+import type {WorkshopForSale} from '@/types'
 import Logo from './hero-logo'
 
 export interface SignUpFormRef {
@@ -199,11 +199,7 @@ export function parseDateTimeWithOffset(
 
   const ianaTimeZone = mapTimeZoneLabelToIana(timeZoneLabel)
   const offsetFromIana = ianaTimeZone
-    ? deriveOffsetHoursFromIana(
-        dateParts,
-        {hours, minutes},
-        ianaTimeZone,
-      )
+    ? deriveOffsetHoursFromIana(dateParts, {hours, minutes}, ianaTimeZone)
     : null
   const effectiveOffset =
     offsetFromIana !== null ? offsetFromIana : inputTimeZoneOffset
@@ -285,7 +281,7 @@ function scrollToSignup(
 interface HeroProps {
   formRef: React.RefObject<SignUpFormRef | null>
   saleisActive: boolean
-  workshop: LiveWorkshop
+  workshop: WorkshopForSale | null
 }
 
 export default function Hero({formRef, saleisActive, workshop}: HeroProps) {

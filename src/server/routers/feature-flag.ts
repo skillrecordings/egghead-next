@@ -1,8 +1,8 @@
 import {router, baseProcedure} from '../trpc'
 import {z} from 'zod'
-import {getFeatureFlag, getSaleBannerFeatureFlag} from '@/lib/feature-flags'
-import {LiveWorkshopSchema} from '@/types'
+import {getSaleBannerFeatureFlag} from '@/lib/feature-flags'
 import {getHeaderBannerData} from '@/server/header-banners'
+import {workshopForSale, workshopOffer} from '@/server/workshop-offer'
 
 export const featureFlagRouter = router({
   headerBanners: baseProcedure.query(async ({ctx}) => {
@@ -36,16 +36,10 @@ export const featureFlagRouter = router({
     .query(async ({input, ctx}) => {
       return getSaleBannerFeatureFlag(input.flag, 'earlyBirdBanner')
     }),
-  getLiveWorkshop: baseProcedure
-    .input(
-      z.object({
-        flag: z.string(),
-      }),
-    )
-    .query(async ({input, ctx}) => {
-      const workshop = await getFeatureFlag(input.flag, 'workshop')
-
-      const parsedWorkshop = LiveWorkshopSchema.parse(workshop)
-      return parsedWorkshop
-    }),
+  workshopForSale: baseProcedure
+    .input(z.object({flag: z.string()}))
+    .query(({input}) => workshopForSale(input.flag)),
+  workshopOffer: baseProcedure
+    .input(z.object({flag: z.string()}))
+    .query(({input, ctx}) => workshopOffer(input.flag, ctx?.userToken)),
 })

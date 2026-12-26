@@ -1,5 +1,5 @@
 import React from 'react'
-import {LiveWorkshop} from '@/types'
+import type {WorkshopForSale} from '@/types'
 import ActiveSale from './active-sale'
 import PPPPricingDemo from './ppp-pricing-demo'
 import MockedActiveSale from './active-sale-with-ppp-mock'
@@ -26,7 +26,7 @@ export default {
 }
 
 // Mock workshop data
-const mockWorkshopBase: LiveWorkshop = {
+const mockWorkshopBase: WorkshopForSale = {
   date: '2024-01-15',
   startTime: '10:00 AM',
   timeZone: 'EST',
@@ -34,12 +34,9 @@ const mockWorkshopBase: LiveWorkshop = {
   endTime: '2:00 PM',
   isSaleLive: true,
   isEuFriendly: true,
-  productId: 'workshop_claude_code',
+  couponCode: 'EARLY_75',
   workshopPrice: '400',
   stripePaymentLink: 'https://buy.stripe.com/test',
-  stripeEarlyBirdMemberCouponCode: 'EARLY_MEMBER_150',
-  stripeMemberCouponCode: 'MEMBER_100',
-  stripeEarlyBirdCouponCode: 'EARLY_75',
   stripeEarlyBirdMemberDiscount: '150',
   stripeMemberDiscount: '100',
   stripeEarlyBirdNonMemberDiscount: '75',
@@ -66,6 +63,7 @@ const defaultArgs = {
   workshopFeatures: mockWorkshopFeatures,
   teamWorkshopFeatures: mockTeamWorkshopFeatures,
   workshop: mockWorkshopBase,
+  couponCode: mockWorkshopBase.couponCode,
   isLiveWorkshopLoading: false,
 }
 
