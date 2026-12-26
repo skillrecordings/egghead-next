@@ -1,10 +1,15 @@
-import {getStaticProps} from '@/pages/lessons/[slug]'
+import {getStaticPaths, getStaticProps} from '@/pages/lessons/[slug]'
+import hotLessonPaths from '@/data/hot-lesson-paths.json'
 import {getGraphQLClient} from '@/utils/configured-graphql-client'
 import {
   getCourseBuilderLesson,
   getCourseBuilderLessonCourse,
 } from '@/lib/get-course-builder-metadata'
 import {getRedis} from '@/lib/upstash-redis'
+import {logEvent} from '@/utils/structured-log'
+const {createUrlSet} = require('next-sitemap/dist/cjs/url/create-url-set')
+const {transformSitemap} = require('next-sitemap/dist/cjs/config')
+const sitemapConfig = require('../../next-sitemap')
 
 jest.mock('@/utils/configured-graphql-client', () => ({
   getGraphQLClient: jest.fn(),
@@ -49,7 +54,8 @@ const redis = {
     return 'OK'
   }),
 }
-const generate = (slug: string) => getStaticProps({params: {slug}} as any)
+const generate = (slug: string, revalidateReason?: string) =>
+  getStaticProps({params: {slug}, revalidateReason} as any)
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -79,7 +85,7 @@ test('a 429 storm finishes static generation and the next ISR attempt recovers e
 
   // Real loadLesson + getStaticProps run for every path. Only external
   // GraphQL, Redis and CB boundaries are faked; no loader result is stubbed.
-  const results = await Promise.all(slugs.map(generate))
+  const results = await Promise.all(slugs.map((slug) => generate(slug)))
   expect(results).toHaveLength(slugs.length)
   results.forEach((result, index) => {
     if (index % 2 === 0) {
@@ -113,7 +119,7 @@ test('a 429 storm finishes static generation and the next ISR attempt recovers e
       },
     }),
   )
-  const recovered = await Promise.all(slugs.map(generate))
+  const recovered = await Promise.all(slugs.map((slug) => generate(slug)))
   recovered.forEach((result, index) => {
     expect(result).toMatchObject({
       props: {initialLesson: {slug: slugs[index]}},
@@ -300,5 +306,73 @@ test('an unrelated programming error still fails rather than being hidden as abs
   )
   await expect(generate('bad-cb-data')).rejects.toThrow(
     'Unexpected database adapter error',
+  )
+})
+
+test('a build makes the first lessons, and the sitemap lists every one of them once', async () => {
+  const {paths, fallback} = await getStaticPaths({})
+  const built = paths.map((path: any) => path.params.slug)
+  const all = hotLessonPaths.canonicalLessons.map(({path}) => path)
+
+  expect(built).toEqual(
+    hotLessonPaths.canonicalLessons.slice(0, 200).map(({slug}) => slug),
+  )
+  // A first visit waits for the whole page.
+  expect(fallback).toBe('blocking')
+
+  const fields = await createUrlSet(
+    {
+      ...sitemapConfig,
+      siteUrl: 'https://example.test',
+      transform: transformSitemap,
+    },
+    {
+      build: {pages: {}},
+      preRender: {
+        routes: Object.fromEntries(built.map((s) => [`/lessons/${s}`, {}])),
+      },
+    },
+  )
+  const listed = fields
+    .map(({loc}: {loc: string}) => loc.replace('https://example.test', ''))
+    .filter((path: string) => path.startsWith('/lessons/'))
+  expect(listed).toHaveLength(all.length)
+  expect(new Set(listed)).toEqual(new Set(all))
+})
+
+test('a lesson we could not look up is only a 404 in a build', async () => {
+  await expect(generate('not-known-now', 'build')).resolves.toEqual({
+    notFound: true,
+    revalidate: 60,
+  })
+  // Next keeps the page it has, and stores nothing when it has none.
+  await expect(generate('not-known-now', 'stale')).rejects.toThrow(
+    'Lesson metadata sources unavailable',
+  )
+})
+
+test('a lesson that does not exist is a 404 on a visit too', async () => {
+  request.mockRejectedValue({response: {status: 404}})
+  await expect(generate('no-such-lesson', 'stale')).resolves.toEqual({
+    notFound: true,
+    revalidate: 60,
+  })
+})
+
+test('a lesson without its details is shown on a visit, for a minute, and logged', async () => {
+  ;(getCourseBuilderLesson as jest.Mock).mockResolvedValue({title: 'A title'})
+
+  await expect(generate('some-lesson', 'stale')).resolves.toMatchObject({
+    props: {initialLesson: {title: 'A title'}},
+    revalidate: 60,
+  })
+  expect(logEvent).toHaveBeenCalledWith(
+    'warn',
+    'lesson.loadLesson.degraded',
+    expect.objectContaining({
+      slug: 'some-lesson',
+      metadata: expect.objectContaining({graphql_status: 429}),
+    }),
+    expect.anything(),
   )
 })

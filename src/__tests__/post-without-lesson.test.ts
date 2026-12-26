@@ -1,6 +1,8 @@
 import {getStaticProps} from '@/pages/[post]'
 import {getPost} from '@/lib/posts-query'
+import {logEvent} from '@/utils/structured-log'
 
+jest.mock('@/utils/structured-log', () => ({logEvent: jest.fn()}))
 jest.mock('@/lib/posts-query', () => ({
   getPost: jest.fn(),
   getAllPostSlugs: jest.fn(),
@@ -99,3 +101,29 @@ test("a post with a lesson still shows that lesson's instructor", async () => {
   expect(fetchRest).toHaveBeenCalledTimes(1)
   expect(fetchRest.mock.calls[0][0]).toMatch(/\/api\/v1\/lessons\/42$/)
 })
+
+test.each([
+  [503, () => fetchRest.mockResolvedValue({ok: false, status: 503})],
+  [null, () => fetchRest.mockRejectedValue(new Error('No answer'))],
+])(
+  'a post whose lesson did not load is shown for a minute, and logged: %p',
+  async (status, fail) => {
+    fail()
+    ;(getPost as jest.Mock).mockResolvedValue({
+      post: {name: 'Post Author', image: null, fields: {eggheadLessonId: 42}},
+      tags: [],
+    })
+    const result: any = await getStaticProps({params: {post: 'a-post'}} as any)
+
+    expect(result.revalidate).toBe(60)
+    expect(result.props.instructor).toEqual({
+      full_name: 'Post Author',
+      avatar_url: null,
+    })
+    expect(logEvent).toHaveBeenCalledTimes(1)
+    expect(logEvent).toHaveBeenCalledWith('warn', 'post.lesson.unavailable', {
+      slug: 'a-post',
+      status,
+    })
+  },
+)

@@ -27,6 +27,7 @@ jest.mock('@/utils/typesense', () => ({
   typsenseAdapterConfig: {additionalSearchParameters: {}},
   typesenseInstantsearchAdapter: () => ({searchClient: {}}),
 }))
+jest.mock('@/data/hot-lesson-paths.json', () => ({canonicalLessons: []}))
 jest.mock('@/data/hot-search-paths.json', () => ({
   paths: [
     '/q',

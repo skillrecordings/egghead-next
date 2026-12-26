@@ -17,6 +17,7 @@ import {GenericErrorBoundary} from '@/components/generic-error-boundary'
 import Lesson from '@/components/pages/lessons/lesson'
 import {trpc} from '@/app/_trpc/client'
 import {
+  BUILT_LESSON_PATHS,
   HOT_LESSON_ALIAS_PATHS,
   HOT_LESSON_PATHS,
   HOT_LESSON_PATHS_ALIAS_COUNT,
@@ -35,6 +36,7 @@ import {VideoProvider} from '@/player'
 const LESSON_REVALIDATE_SECONDS = 60 * 60
 
 const getStaticPathSummaryPayload = () => ({
+  built_count: BUILT_LESSON_PATHS.length,
   requested_count: HOT_LESSON_PATHS_REQUESTED_COUNT,
   canonical_count: HOT_LESSON_PATHS_CANONICAL_COUNT,
   alias_count: HOT_LESSON_PATHS_ALIAS_COUNT,
@@ -106,7 +108,7 @@ export const getStaticPaths: GetStaticPaths = async () => {
   }
 
   return {
-    paths: HOT_LESSON_PATHS.map(({slug}) => ({
+    paths: BUILT_LESSON_PATHS.map(({slug}) => ({
       params: {slug},
     })),
     fallback: 'blocking',
@@ -115,7 +117,7 @@ export const getStaticPaths: GetStaticPaths = async () => {
 
 export const getStaticProps: GetStaticProps = withHeaderBannerStaticProps(
   '/lessons/[slug]',
-  async function ({params}) {
+  async function ({params, revalidateReason}) {
     const start = performance.now()
     const lessonSlug = params?.slug as string | undefined
 
@@ -226,9 +228,12 @@ export const getStaticProps: GetStaticProps = withHeaderBannerStaticProps(
       }
     } catch (error) {
       if (error instanceof LessonMetadataUnavailableError) {
+        // loadLesson already emitted the single structured degradation event.
+        // Outside a build, throwing keeps the page we have. Without one it's an
+        // error that isn't stored, and not a 404 for a lesson that may exist.
+        if (revalidateReason && revalidateReason !== 'build') throw error
         // A failed public fallback must not abort the full prerender. Keep
         // this absence short-lived so ISR can recover when upstream does.
-        // loadLesson already emitted the single structured degradation event.
         return {notFound: true, revalidate: 60}
       }
 

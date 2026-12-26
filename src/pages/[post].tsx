@@ -17,6 +17,7 @@ import {
 } from '@/lib/posts-query'
 import type {PostPageProps} from '@/schemas/post'
 import serializeMDX from '@/markdown/serialize-mdx'
+import {logEvent} from '@/utils/structured-log'
 
 // Import components
 import {PostPlayer} from '@/components/posts/post-player'
@@ -72,6 +73,9 @@ export const getStaticProps: GetServerSideProps = async function ({params}) {
   const {eggheadLessonId} = post.fields
   let lesson = null
   if (eggheadLessonId) {
+    // The page is still made, without the instructor's link, and again in a minute.
+    const lessonFailed = (status: number | null) =>
+      logEvent('warn', 'post.lesson.unavailable', {slug: params.post, status})
     try {
       const lessonRes = await fetch(
         `${process.env.NEXT_PUBLIC_AUTH_DOMAIN}/api/v1/lessons/${eggheadLessonId}`,
@@ -79,12 +83,10 @@ export const getStaticProps: GetServerSideProps = async function ({params}) {
       if (lessonRes.ok) {
         lesson = await lessonRes.json()
       } else {
-        console.warn(
-          `Failed to fetch lesson ${eggheadLessonId}: ${lessonRes.status}`,
-        )
+        lessonFailed(lessonRes.status)
       }
     } catch (error) {
-      console.warn(`Error fetching lesson ${eggheadLessonId}:`, error)
+      lessonFailed(null)
     }
   }
 
