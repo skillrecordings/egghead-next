@@ -47,6 +47,8 @@ export const handleLifetimePurchase = async (
 
   // Step 3: Send lifetime purchase event
   await step.sendEvent('trigger lifetime purchase event', {
+    // Inngest drops a second one with the same id, for 24 hours.
+    id: `lifetime-purchase-${checkoutSessionId}`,
     name: LIFETIME_PURCHASE_EVENT,
     data: {
       provider: 'stripe' as const,
