@@ -15,6 +15,7 @@ jest.mock('@/utils/stripe', () => ({
   stripe: {
     checkout: {sessions: {retrieve: jest.fn()}},
     customers: {retrieve: jest.fn()},
+    charges: {retrieve: jest.fn()},
     billingPortal: {sessions: {create: jest.fn()}},
   },
 }))
@@ -37,6 +38,7 @@ const caller = stripeRouter.createCaller(context)
 const subscriptions = subscriptionDetailsRouter.createCaller(context)
 const retrieve = stripe.checkout.sessions.retrieve as jest.Mock
 const customers = stripe.customers.retrieve as jest.Mock
+const charges = stripe.charges.retrieve as jest.Mock
 const portal = stripe.billingPortal.sessions.create as jest.Mock
 
 async function api(session_id: unknown) {
@@ -217,6 +219,53 @@ test('the checkout API has the same limit', async () => {
     expect(response.json).not.toHaveBeenCalled()
   }
 })
+
+const kinds: [string, object][] = [
+  ['payment', {payment_intent: {charges: {data: [{id: 'ch_example123'}]}}}],
+  ['subscription', {invoice: {charge: 'ch_example123'}}],
+]
+
+test.each(kinds)(
+  'postCheckoutDetails has the limit for a %s checkout too',
+  async (mode, details) => {
+    const customer = {id: customerId, email: 'buyer@example.invalid'}
+    const checkout = {id: sessionId, customer: customerId, mode, ...details}
+    customers.mockResolvedValue(customer)
+    charges.mockResolvedValue({id: 'ch_example123', receipt_url: null})
+
+    retrieve.mockResolvedValue({...checkout, created: hoursAgo(24)})
+    await expect(
+      caller.postCheckoutDetails({checkoutSessionId: sessionId}),
+    ).resolves.toMatchObject({customer: {email: 'buyer@example.invalid'}})
+    expect(charges).toHaveBeenCalledWith('ch_example123')
+
+    jest.clearAllMocks()
+    retrieve.mockResolvedValue({...checkout, created: hoursAgo(26)})
+    await expect(
+      caller.postCheckoutDetails({checkoutSessionId: sessionId}),
+    ).rejects.toMatchObject({code: 'NOT_FOUND'})
+    expect(customers).not.toHaveBeenCalled()
+    expect(charges).not.toHaveBeenCalled()
+  },
+)
+
+test.each(kinds)(
+  'a %s checkout without a charge keeps the id out of the error',
+  async (mode, details) => {
+    retrieve.mockResolvedValue({
+      id: sessionId,
+      customer: customerId,
+      mode,
+      created: hoursAgo(0),
+      ...details,
+    })
+    customers.mockResolvedValue({id: customerId, email: null})
+    charges.mockResolvedValue(null)
+    await expect(
+      caller.postCheckoutDetails({checkoutSessionId: sessionId}),
+    ).rejects.toThrow('no charge loaded for this checkout')
+  },
+)
 
 test('postCheckoutDetails turns an unknown checkout into NOT_FOUND', async () => {
   retrieve.mockRejectedValue({code: 'resource_missing'})

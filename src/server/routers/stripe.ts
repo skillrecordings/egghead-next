@@ -80,7 +80,7 @@ export const stripeRouter = router({
 
         const charge = await stripe.charges.retrieve(chargeId)
 
-        if (!charge) throw new Error(`no session loaded for ${chargeId}`)
+        if (!charge) throw new Error('no charge loaded for this checkout')
 
         return {
           customer: publicCustomer(customer),
@@ -100,7 +100,7 @@ export const stripeRouter = router({
 
         const charge = await stripe.charges.retrieve(chargeId)
 
-        if (!charge) throw new Error(`no session loaded for ${chargeId}`)
+        if (!charge) throw new Error('no charge loaded for this checkout')
 
         return {
           customer: publicCustomer(customer),
