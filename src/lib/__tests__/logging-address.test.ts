@@ -91,6 +91,7 @@ test.each([
     'GraphQL Error: {"extensions":{"code":"undefinedField"}}',
     'GraphQL Error: {"extensions":{"code":"undefinedField"}}',
   ],
+  [new Error('No user joe@1x.tech'), 'No user [email]'],
   ['connect failed code=ECONNREFUSED', 'connect failed code=ECONNREFUSED'],
   [
     'GET https://egghead.io/discord/callback?code=SECRET failed',
