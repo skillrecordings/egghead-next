@@ -7,6 +7,13 @@ const isUnsubscribePage = (address: string) =>
   address.split('?')[0] === '/unsubscribed'
 
 /**
+ * A random value for the address of our unsubscribe page, in place of the id.
+ * Two people's links can be the same without their ids.
+ */
+export const linkMark = (path: string) =>
+  isUnsubscribePage(path) ? {link: Math.random().toString(36).slice(2, 10)} : {}
+
+/**
  * The id in a link to our unsubscribe page, and undefined for any other page.
  *
  * We take it out of the address at once, because analytics read addresses. This

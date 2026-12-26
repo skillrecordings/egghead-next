@@ -6,6 +6,7 @@ import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
 import {
   keepUnsubscribeLink,
   keptUnsubscribeLink,
+  linkMark,
 } from '@/utils/cio/unsubscribe-link'
 import {CIO_IDENTIFIER_KEY} from '@/config'
 
@@ -42,7 +43,10 @@ export const CioProvider: React.FunctionComponent<
       const queryParams = queryString.parse(window.location.search)
       // An address can have it twice.
       const [cioSubscriberId] = [get(queryParams, CIO_IDENTIFIER_KEY)].flat()
-      if (cioSubscriberId) delete queryParams[CIO_IDENTIFIER_KEY]
+      if (cioSubscriberId) {
+        delete queryParams[CIO_IDENTIFIER_KEY]
+        Object.assign(queryParams, linkMark(window.location.pathname))
+      }
 
       const updatedParamns = queryString.stringify(queryParams)
       const address =
