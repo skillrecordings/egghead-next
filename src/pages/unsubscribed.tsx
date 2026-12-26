@@ -105,6 +105,14 @@ const OnlyThisAccount = () => (
   </p>
 )
 
+// As after "open in browser" in a mail app: then only the app knows the link.
+const MaybeDone = () => (
+  <p>
+    If you've already opened this link and it said that you're unsubscribed,
+    there's nothing more to do.
+  </p>
+)
+
 const Button: React.FunctionComponent<
   React.PropsWithChildren<{
     saving?: boolean
@@ -188,6 +196,7 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
     ) : (
       <EmailConfirmation>
         <h1>We couldn't unsubscribe you here.</h1>
+        {forNobody && <MaybeDone />}
         <p>
           Please email <Support /> from the address that gets our emails, and
           we'll take it off the list. You can also{' '}
@@ -220,6 +229,7 @@ const Unsubscribe: React.FunctionComponent<{from: string}> = ({from}) => {
     return (
       <EmailConfirmation>
         <h1>We couldn't unsubscribe you here.</h1>
+        <MaybeDone />
         <p>
           This link doesn't tell us which address it was sent to. You can stop
           all of our emails to the account you're signed in with:
