@@ -1,6 +1,7 @@
 import * as React from 'react'
 import {useRouter} from 'next/router'
 import {ConfirmLifetimeMembership} from '@/components/pages/confirm/membership/index'
+import ExpiredConfirmation from '@/components/pages/confirm/expired-confirmation'
 
 import {trpc} from '@/app/_trpc/client'
 
@@ -10,13 +11,16 @@ const ConfirmLifetimeMembershipPage: React.FC<
   const {query} = useRouter()
 
   const session_id = query.session_id as string
-  const {data} = trpc.stripe.checkoutSessionById.useQuery({
+  const {data, error} = trpc.stripe.checkoutSessionById.useQuery({
     checkoutSessionId: session_id,
   })
 
   const isPaid = data && data?.session?.payment_status === 'paid'
 
-  if (!session_id || !isPaid) return null
+  if (!session_id) return null
+  // Only for "not found". Any other error says nothing about their checkout.
+  if (error?.data?.code === 'NOT_FOUND') return <ExpiredConfirmation />
+  if (!isPaid) return null
 
   return (
     <div className="-m-5 dark:bg-gray-900 bg-gray-50 min-h-screen">
