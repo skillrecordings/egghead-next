@@ -29,6 +29,10 @@ import {
   CustomerIoIdentify,
 } from './events/identify-customer-io'
 import {
+  CUSTOMER_IO_INTEREST_EVENT,
+  CustomerIoInterest,
+} from './events/customer-io-interest'
+import {
   SPECIFIC_PRODUCT_PURCHASE_EVENT,
   SpecificProductPurchase,
 } from './events/specific-product-purchase'
@@ -51,6 +55,7 @@ type Events = {
   [SEND_FEEDBACK_EMAIL_EVENT]: FeedbackEmail
   [COURSE_UNPUBLISHED_EVENT]: CourseUnpublished
   [CUSTOMER_IO_IDENTIFY_EVENT]: CustomerIoIdentify
+  [CUSTOMER_IO_INTEREST_EVENT]: CustomerIoInterest
   [WORKSHOP_QUOTE_REQUEST_EVENT]: WorkshopQuoteRequest
   [GUIDE_PUBLISHED_EVENT]: GuidePublished
   test: {

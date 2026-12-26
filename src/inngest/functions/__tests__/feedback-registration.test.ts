@@ -32,6 +32,13 @@ it('serves only the authenticated feedback event, not legacy feedback', () => {
   }
 })
 
+it.each(['identify-customer-io-user', 'customer-io-interest'])(
+  'serves the job of a signup form: %s',
+  (id) => {
+    expect(inngestConfig.functions.map((fn) => fn.id())).toContain(id)
+  },
+)
+
 it.each(['send-feedback-email', 'handle-transloadit-notification'])(
   'does not serve retired function %s',
   (id) => {

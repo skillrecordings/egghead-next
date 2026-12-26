@@ -6,7 +6,10 @@ const mockIdentify = jest.fn()
 
 jest.mock('axios', () => ({
   __esModule: true,
-  default: {post: (...args: unknown[]) => mockPost(...args)},
+  default: {
+    create: () => ({}), // our sign-in code makes one when it loads
+    post: (...args: unknown[]) => mockPost(...args),
+  },
 }))
 jest.mock('@/inngest/inngest.server', () => ({
   inngest: {
