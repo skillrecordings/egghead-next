@@ -2,6 +2,7 @@
 import * as React from 'react'
 import {act, cleanup, render, screen} from '@testing-library/react'
 import useCio, {CioProvider} from '@/hooks/use-cio'
+import {ONE_TIME_ADDRESS_SCRIPT} from '@/utils/one-time-address'
 
 const mockGet = jest.fn()
 const mockSaveId = jest.fn()
@@ -26,6 +27,9 @@ const Ids = () => {
 const open = async (search: string, path = '/unsubscribed') => {
   cleanup()
   window.history.replaceState(null, '', `${path}${search}`)
+  // As the browser does, before anything else on the page.
+  window.eval(ONE_TIME_ADDRESS_SCRIPT)
+  expect(window.location.search).not.toContain('cio_id')
   await act(async () => {
     render(
       <CioProvider>
@@ -38,10 +42,7 @@ const open = async (search: string, path = '/unsubscribed') => {
 
 /** Opens a link, and returns what the address is after that. */
 const openLink = async (search: string, path?: string) => {
-  jest.useFakeTimers()
   await open(search, path)
-  act(() => void jest.advanceTimersByTime(250))
-  jest.useRealTimers()
   return window.location.search
 }
 

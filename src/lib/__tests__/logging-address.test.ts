@@ -44,7 +44,7 @@ describe('addressForLog', () => {
     ],
     [
       '/api/cio/identify/some.one%2B1%40example.com',
-      '/api/cio/identify/[email]',
+      '/api/cio/identify/[hidden]',
     ],
     ['/q?q=joe@10x.com', '/q?q=[email]'],
     ['/q?q=joe%4010x.com', '/q?q=[email]'],

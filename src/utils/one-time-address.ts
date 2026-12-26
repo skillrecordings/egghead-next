@@ -7,6 +7,7 @@ declare global {
     __oneTimeAddress?: boolean
     __signInReturn?: string
     __showAsUser?: string
+    __mailLinkId?: string
   }
 }
 
@@ -41,12 +42,27 @@ const PATHS = [
  *
  * Going back to one of these addresses inside the app loads the page anew. This
  * listener comes before the routers' own, so they don't see the move.
+ *
+ * On any page it takes out who an email link was sent to, for `mailLinkId`.
+ * That alone doesn't make an address one-time. Our unsubscribe page gets a
+ * random `link` instead, see `keepUnsubscribeLink`.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
   var values = /[?#&](${VALUES.join('|')})=/i;
   var paths = /^\\/+(${PATHS.join('|').replace(/\//g, '\\/')})(\\/|$)/i;
   function oneTime() {
     return paths.test(location.pathname) || values.test(location.search + location.hash.replace('#', '&'));
+  }
+  var parts = location.search.slice(1).split('&');
+  var others = parts.filter(function (part) { return !/^cio_id(=|$)/.test(part); });
+  if (others.length < parts.length) {
+    window.__mailLinkId = new URLSearchParams(location.search).get('cio_id') || '';
+    // Before the routers read the address, so that they know it this way too.
+    if (location.pathname === '/unsubscribed') {
+      others = others.filter(function (part) { return !/^link(=|$)/.test(part); });
+      others.push('link=' + Math.random().toString(36).slice(2, 10));
+    }
+    history.replaceState(history.state, '', location.origin + location.pathname + (others.length ? '?' + others.join('&') : '') + location.hash);
   }
   if (!oneTime()) {
     addEventListener('popstate', function (event) {
@@ -110,6 +126,14 @@ export function showAsUser() {
   return keptUser
 }
 
+/** Who the email link that opened this page was sent to. It's there once. */
+export function mailLinkId() {
+  if (typeof window === 'undefined') return ''
+  const id = window.__mailLinkId
+  delete window.__mailLinkId
+  return id || ''
+}
+
 /** It works once, so whoever uses it forgets it. */
 export function forgetSignInReturn() {
   if (typeof window !== 'undefined') {
@@ -124,13 +148,17 @@ const HIDDEN = '[hidden]'
 // An address inside another one, as in ?next=, has its marks encoded. The
 // limits keep these quick on a long text.
 const SLASH = '(?:\\/|%2F){1,8}'
-const PAGES = PATHS.join('|').replace(/\//g, SLASH)
+const PAGES = [...PATHS, 'api/cio/identify'].join('|').replace(/\//g, SLASH)
 const AFTER_PATH = new RegExp(
   `(${SLASH}(?:${PAGES})${SLASH})[^?#&\\s"'<>)]+`,
   'gi',
 )
 // In an address `code` is for one person. In an error it says what went wrong.
-const NAMES = VALUES.filter((name) => name !== 'code').join('|')
+const NAMES = [
+  ...VALUES.filter((name) => name !== 'code'),
+  'cio_id',
+  '_cio_id',
+].join('|')
 const AFTER_NAME = new RegExp(
   `((?:(?:^|[?&#\\s]|%3F|%26|%23)(?:${NAMES})|(?:^|[?&#]|%3F|%26|%23)code)(?:=|%3D))[^&#\\s"'<>)]+`,
   'gi',

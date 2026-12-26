@@ -1,14 +1,11 @@
 import * as React from 'react'
 import axios from 'axios'
-import queryString from 'query-string'
-import {get, isEmpty} from 'lodash'
 import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
 import {
   keepUnsubscribeLink,
   keptUnsubscribeLink,
-  linkMark,
 } from '@/utils/cio/unsubscribe-link'
-import {CIO_IDENTIFIER_KEY} from '@/config'
+import {mailLinkId} from '@/utils/one-time-address'
 
 export const cioIdentify = async (id: string, options?: any) => {
   if (id) {
@@ -40,24 +37,12 @@ export const CioProvider: React.FunctionComponent<
   const [loadingSubscriber, setLoadingSubscriber] = React.useState(true)
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
-      const queryParams = queryString.parse(window.location.search)
-      // An address can have it twice.
-      const [cioSubscriberId] = [get(queryParams, CIO_IDENTIFIER_KEY)].flat()
-      if (cioSubscriberId) {
-        delete queryParams[CIO_IDENTIFIER_KEY]
-        Object.assign(queryParams, linkMark(window.location.pathname))
-      }
+      const id = mailLinkId()
+      const address = window.location.pathname + window.location.search
 
-      const updatedParamns = queryString.stringify(queryParams)
-      const address =
-        window.location.pathname + (updatedParamns ? `?${updatedParamns}` : '')
-
-      if (!isEmpty(cioSubscriberId)) {
-        saveCioIdFromLink(cioSubscriberId as string)
-        setLinkId(keepUnsubscribeLink(address, cioSubscriberId))
-        setTimeout(() => {
-          window.history.replaceState(null, document.title, address)
-        }, 250)
+      if (id) {
+        saveCioIdFromLink(id)
+        setLinkId(keepUnsubscribeLink(address, id))
       } else {
         setLinkId(keptUnsubscribeLink(address))
       }

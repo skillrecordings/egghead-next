@@ -22,6 +22,7 @@ function open(address: string): OneTimeAddress {
   jest.resetModules()
   delete window.__oneTimeAddress
   delete window.__signInReturn
+  delete window.__mailLinkId
   document.head.innerHTML = ''
   window.history.replaceState(null, '', address)
   const page: OneTimeAddress = require('@/utils/one-time-address')
@@ -113,6 +114,68 @@ describe('a one-time address', () => {
   it("takes Discord's code out of the address", () => {
     open('/discord/callback?code=abc')
     expect(window.location.href).toBe('http://localhost/discord/callback')
+  })
+})
+
+describe('an email link', () => {
+  it.each([
+    ['/pricing?cio_id=abc', '/pricing'],
+    ['/?cio_id=abc#top', '/#top'],
+    ['/a?x=a%20b&cio_id=abc&y=1+2&z', '/a?x=a%20b&y=1+2&z'],
+    ['/a?cio_id=abc&cio_id=other', '/a'],
+  ])('hands over who it was sent to: %s', (address, left) => {
+    const page = open(address)
+    expect(window.location.href).toBe(`http://localhost${left}`)
+    expect(page.allowsThirdPartyScripts()).toBe(true)
+    expect(page.mailLinkId()).toBe('abc')
+    expect(page.mailLinkId()).toBe('')
+  })
+
+  it.each(['/a?my_cio_id=abc', '/a?x=cio_id', '/a?_cio_id=abc', '/a#cio_id=1'])(
+    'leaves %s alone',
+    (address) => {
+      expect(open(address).mailLinkId()).toBe('')
+      expect(window.location.href).toBe(`http://localhost${address}`)
+    },
+  )
+
+  it('to our unsubscribe page gets a new random part each time', () => {
+    const search = () => {
+      open('/unsubscribed?from=a%20b&link=old&cio_id=abc&x=1')
+      return window.location.search
+    }
+    const first = search()
+    expect(first).toMatch(/^\?from=a%20b&x=1&link=[a-z0-9]{4,8}$/)
+    expect(search()).not.toBe(first)
+    open(`/unsubscribed${first}`)
+    expect(window.location.search).toBe(first)
+  })
+
+  it('keeps what the router saved with the address', () => {
+    jest.resetModules()
+    window.history.replaceState({key: 'one'}, '', '/a?cio_id=abc')
+    window.eval(require('@/utils/one-time-address').ONE_TIME_ADDRESS_SCRIPT)
+    expect(window.history.state).toEqual({key: 'one'})
+  })
+
+  it('can be one-time as well', () => {
+    const page = open('/confirm?email=a%40example.com&cio_id=abc')
+    expect(page.allowsThirdPartyScripts()).toBe(false)
+    expect(page.mailLinkId()).toBe('abc')
+    expect(window.location.href).toBe(
+      'http://localhost/confirm?email=a%40example.com',
+    )
+  })
+
+  it('stays out of the log', () => {
+    const {addressForLog, errorForLog} = open('/')
+    expect(addressForLog('/a?x=1&cio_id=abc')).toBe('/a?x=1&cio_id=[hidden]')
+    expect(addressForLog('/a?_cio_id=abc&x=1')).toBe('/a?_cio_id=[hidden]&x=1')
+    expect(addressForLog('/q?next=%2Fa%3Fcio_id%3Dabc')).not.toContain('abc')
+    expect(addressForLog('/api/cio/identify/abc')).toBe(
+      '/api/cio/identify/[hidden]',
+    )
+    expect(errorForLog('{"cio_id": "abc"}')).toBe('{"cio_id": "[hidden]"}')
   })
 })
 
@@ -224,6 +287,7 @@ describe('trackers', () => {
     'https://egghead.io/redirect#access_token=abc',
     'https://egghead.io/courses/one?show-as-user=a%40example.com',
     'https://egghead.io/confirm?email=a%40example.com',
+    'https://egghead.io/pricing?cio_id=abc',
   ])('forget a saved %s, and nothing else', (address) => {
     open('/pricing')
     const {forgetSignInAddress} = require('@/lib/posthog-client')
