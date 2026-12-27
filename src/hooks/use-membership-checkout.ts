@@ -2,6 +2,7 @@ import * as React from 'react'
 import {useViewer} from '@/context/viewer-context'
 import cookie from '@/utils/cookies'
 import {logEvent} from '@/utils/structured-log'
+import {CheckoutClosed} from '@/lib/checkout-closed'
 import {
   checkoutHost,
   checkoutMode,
@@ -92,7 +93,11 @@ export function useMembershipCheckout() {
       } else {
         throw new Error('Unexpected checkout route')
       }
-    } catch {
+    } catch (problem) {
+      if (problem instanceof CheckoutClosed) {
+        setError(problem.message)
+        return
+      }
       logEvent('warn', 'checkout.handoff.failed', {stage: 'before_redirect'})
       setError(
         'We couldn’t confirm your checkout. Refresh the page or contact support@egghead.io before trying again.',

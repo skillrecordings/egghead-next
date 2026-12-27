@@ -3,6 +3,7 @@ import {getStripe} from '@/utils/load-stripe'
 import cookie from '../../utils/cookies'
 import toast from 'react-hot-toast'
 import {logEvent} from '@/utils/structured-log'
+import {CheckoutClosed} from '@/lib/checkout-closed'
 
 // `onStillHere` is for a page that shows it's leaving: Stripe wouldn't open, or
 // the buyer came back and the browser shows the page as they left it.
@@ -136,6 +137,8 @@ export const redirectToSubscriptionCheckout = async (options: {
     .then(({data}) => {
       if (data.error) {
         console.error(data.error)
+        if (data.reason === CheckoutClosed.reason)
+          throw new CheckoutClosed(data.error)
         throw new Error(data.error)
       } else {
         return goToStripe(data.id, options.onStillHere)
