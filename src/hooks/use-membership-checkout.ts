@@ -45,6 +45,11 @@ export function useMembershipCheckout() {
     })
   }
 
+  function rateLimited(stage: 'account' | 'subscription') {
+    logEvent('warn', 'checkout.rate_limited', {stage, status: 429})
+    setError('Too many attempts. Wait a moment and try again.')
+  }
+
   async function begin(plan: Plan | null, classic: () => Promise<void> | void) {
     if (active.current) return
     setError('')
@@ -72,6 +77,7 @@ export function useMembershipCheckout() {
         body: JSON.stringify({plan: requested, viewerId: viewer?.id ?? null}),
         signal: AbortSignal.timeout(10000),
       })
+      if (response.status === 429) return rateLimited('account')
       if (!response.ok) throw new Error('Route unavailable')
       const {route} = await response.json()
       if (route === 'individual' && requested) {
@@ -102,5 +108,5 @@ export function useMembershipCheckout() {
       active.current = false
     }
   }
-  return {offerFor, begin, busy, error}
+  return {offerFor, begin, busy, error, rateLimited}
 }

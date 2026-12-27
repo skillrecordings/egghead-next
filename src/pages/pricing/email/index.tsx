@@ -2,7 +2,6 @@ import {redirectToSubscriptionCheckout} from '@/api/stripe/stripe-checkout-redir
 import {Formik} from 'formik'
 import * as React from 'react'
 import ReactMarkdown from 'react-markdown'
-import {bpMinSM} from '@/utils/breakpoints'
 import {track} from '@/utils/analytics'
 import * as yup from 'yup'
 import Stepper from '@/components/pricing/stepper'
@@ -40,7 +39,7 @@ const Email: React.FunctionComponent<
       //no price id needs to select a price
       router.push('/pricing')
     }
-  }, [priceId])
+  }, [priceId, router])
 
   const validateEmail = async (email: string) => {
     if (!!priceId) {
@@ -56,6 +55,9 @@ const Email: React.FunctionComponent<
           onStillHere: () => setIsSubmitted(false),
         }).catch((error) => {
           setIsSubmitted(false)
+          if (error?.response?.status === 429) {
+            return checkout.rateLimited('subscription')
+          }
           setIsError(error)
         })
       })
