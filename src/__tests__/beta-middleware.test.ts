@@ -147,6 +147,100 @@ test.each([
   },
 )
 
+// Our mail preference pages, and what they ask for.
+test.each([
+  ['GET', '/unsubscribed'],
+  ['HEAD', '/unsubscribed'],
+  ['GET', '/unsubscribed?from=genai&cio_id=co_1'],
+  ['GET', '/unsubscribed?from=genai&link=abc12345'],
+  ['GET', '/confirmed?to=onboarding&cio_id='],
+  ['HEAD', '/confirmed'],
+  ['GET', '/_next/static/chunks/main-0a1b.js?dpl=dpl_x'],
+  ['GET', '/_next/static/chunks/pages/%5Bpost%5D-0a1b.js'],
+  ['GET', '/_next/static/css/0a1b.css'],
+  ['GET', '/_next/static/build_ID-1/_buildManifest.js'],
+  ['GET', '/api/cio-subscriber'],
+  ['GET', '/api/users/current?minimal=true'],
+  ['POST', '/api/cio/identify/co_1'],
+  ['POST', '/api/cio/identify/a.b-c@example.com'],
+])('%s %s is served on beta, out of search results', async (method, path) => {
+  const response = await middleware(request(beta, path, method))
+  expect(response.headers.get('x-middleware-next')).toBe('1')
+  expect(response.headers.get('x-robots-tag')).toBe('noindex')
+  expect(response.headers.has('location')).toBe(false)
+  expect(response.headers.has('cache-control')).toBe(false)
+  expect(getMiddlewareResponse).not.toHaveBeenCalled()
+  expect(getCanonicalContentQueryRedirect).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['POST', '/unsubscribed'],
+  ['PUT', '/confirmed'],
+  ['POST', '/_next/static/chunks/main.js'],
+  ['HEAD', '/api/cio-subscriber'],
+  ['POST', '/api/cio-subscriber'],
+  ['GET', '/api/cio-subscriber/x'],
+  ['GET', '/api/cio-subscriber/'],
+  ['GET', '/api/cio-subscriber%2Fx'],
+  ['GET', '/api/%63io-subscriber'],
+  ['GET', '//api/cio-subscriber'],
+  ['GET', '/API/cio-subscriber'],
+  ['POST', '/api/users/current'],
+  ['OPTIONS', '/api/users/current'],
+  ['GET', '/api/users/current/x'],
+  ['GET', '/api/users/check-pro-status'],
+  ['POST', '/api/users/membership-checkout'],
+  ['GET', '/api/cio/identify/co_1'],
+  ['PUT', '/api/cio/identify/co_1'],
+  ['POST', '/api/cio/identify'],
+  ['POST', '/api/cio/identify/'],
+  ['POST', '/api/cio/identify/co_1/'],
+  ['POST', '/api/cio/identify/co_1/x'],
+  ['POST', '/api/cio/identify/co_1%2Fx'],
+  ['POST', '/api/cio/identify/co_1%252Fx'],
+  ['POST', '/api/cio/identify/..%2F..%2Fusers%2Fcurrent'],
+  ['POST', '/api/cio/identify/%2e%2e/other'],
+  ['POST', '/api/cio/identify/undefined'],
+  ['POST', '/api/cio/other/co_1'],
+  ['POST', '//api/cio/identify/co_1'],
+  ['POST', '/api/cio/%69dentify/co_1'],
+  ['GET', '/api/trpc/featureFlag.headerBanners'],
+  ['GET', '/api/pricing'],
+])('%s %s is still closed on beta', async (method, path) => {
+  const response = await middleware(request(beta, path, method))
+  expect(response.status).toBe(410)
+  expect(response.headers.has('x-middleware-next')).toBe(false)
+})
+
+test.each([
+  '/unsubscribed/x',
+  '/unsubscribed%2Fx',
+  '/%75nsubscribed',
+  '/%2575nsubscribed',
+  '//unsubscribed',
+  '/Unsubscribed',
+  '/unsubscribedx',
+  '/confirm',
+  '/confirmed/x',
+  '/_next/static',
+  '/_next/static/',
+  '/_next/static//a.js',
+  '/_next/static/a%2Fb.js',
+  '/_next/static/%252e%252e/a.js',
+  '/_next/static/../image?url=x',
+  '/_next/image?url=%2Fa.png&w=64&q=75',
+  '/_next/data/build/other.json',
+])('GET %s still goes to the main site from beta', async (path) => {
+  const response = await middleware(request(beta, path))
+  expect(response.status).toBe(307)
+  expect(response.headers.get('location')).toMatch(/^https:\/\/egghead\.io\//)
+})
+
+test.each(['/unsubscribed', '/confirmed', '/api/cio-subscriber'])(
+  'only beta needs an exception for %s',
+  (path) => expect(matches('egghead.io', path)).toBe(false),
+)
+
 test.each(['egghead.io', 'betaXegghead.io', 'beta.egghead.io.example'])(
   '%s keeps the existing search pipeline',
   async (host) => {
