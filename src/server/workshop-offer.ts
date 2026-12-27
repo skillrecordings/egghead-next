@@ -45,7 +45,7 @@ export async function workshopForSale(
     isEuFriendly: workshop.isEuFriendly,
     isEarlyBird: isEarlyBirdActive(workshop),
     workshopPrice: workshop.workshopPrice,
-    stripePaymentLink: workshop.stripePaymentLink,
+    ...(workshop.isSaleLive && {stripePaymentLink: workshop.stripePaymentLink}),
     stripeEarlyBirdMemberDiscount: workshop.stripeEarlyBirdMemberDiscount,
     stripeMemberDiscount: workshop.stripeMemberDiscount,
     stripeEarlyBirdNonMemberDiscount: workshop.stripeEarlyBirdNonMemberDiscount,

@@ -114,6 +114,7 @@ describe('what everybody gets', () => {
     set(more)
     const workshop = await workshopForSale(FLAG)
     expect(workshop?.isEarlyBird).toBe(on)
+    expect(workshop?.stripePaymentLink).toBe(settings.stripePaymentLink)
     expect(codesIn(workshop)).toEqual(on ? ['CODE_EARLY'] : [])
   })
 
@@ -125,9 +126,20 @@ describe('what everybody gets', () => {
     },
   )
 
-  test('has no code when nothing is for sale', async () => {
-    set({isSaleLive: false, isEarlyBird: true})
-    expect(codesIn(await workshopForSale(FLAG))).toEqual([])
+  test.each([YESTERDAY, TOMORROW])(
+    'omits checkout when the sale is off with early bird ending %s',
+    async (earlyBirdEndDate) => {
+      set({isSaleLive: false, isEarlyBird: true, earlyBirdEndDate})
+      const workshop = await workshopForSale(FLAG)
+      expect(workshop).toMatchObject({isSaleLive: false, couponCode: null})
+      expect(workshop).not.toHaveProperty('stripePaymentLink')
+      expect(codesIn(workshop)).toEqual([])
+    },
+  )
+
+  test('rejects an invalid sale flag', async () => {
+    set({isSaleLive: 'false'})
+    await expect(workshopForSale(FLAG)).rejects.toThrow()
   })
 })
 

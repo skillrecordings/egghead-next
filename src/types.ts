@@ -50,11 +50,10 @@ export type WorkshopForSale = Pick<
   | 'isEuFriendly'
   | 'isEarlyBird'
   | 'workshopPrice'
-  | 'stripePaymentLink'
   | 'stripeEarlyBirdMemberDiscount'
   | 'stripeMemberDiscount'
   | 'stripeEarlyBirdNonMemberDiscount'
-> & {couponCode: string | null}
+> & {stripePaymentLink?: string; couponCode: string | null}
 
 /** The price for one visitor. */
 export type WorkshopOffer = {
