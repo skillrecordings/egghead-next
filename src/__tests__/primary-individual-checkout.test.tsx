@@ -282,6 +282,16 @@ it.each(['pending', 'covered', 'error', 'network', 'unexpected', 'loading'])(
     expect(assign).not.toHaveBeenCalled()
   },
 )
+it('asks the buyer to wait when the account check is rate limited', async () => {
+  request.mockResolvedValue({ok: false, status: 429})
+  await pricing()
+  fireEvent.click(buy())
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Too many attempts. Wait a moment and try again.',
+  )
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(redirect).not.toHaveBeenCalled()
+})
 it('ignores a repeat click while an account check is outstanding', async () => {
   let resolve: (response: ReturnType<typeof reply>) => void = () => {}
   request.mockReturnValue(

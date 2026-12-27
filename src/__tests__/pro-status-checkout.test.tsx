@@ -120,6 +120,29 @@ it('lets a signed-in free viewer proceed to checkout with their token', () => {
   expect(toast.error).not.toHaveBeenCalled()
 })
 
+it.each([
+  [429, 'Too many attempts. Wait a moment and try again.'],
+  [422, 'Error: This coupon has expired.'],
+] as const)(
+  'shows the checkout message for HTTP %s',
+  async (status, message) => {
+    const raw = 'Request failed with status code 429'
+    const error = new Error(status === 429 ? raw : 'This coupon has expired.')
+    checkout.mockRejectedValueOnce(Object.assign(error, {response: {status}}))
+
+    render(<Email priceId="test-price" coupon={undefined} />)
+    fireEvent.change(screen.getByRole('textbox', {name: 'Email address'}), {
+      target: {value: 'buyer@example.com'},
+    })
+    fireEvent.click(screen.getByRole('button', {name: 'Proceed to Payment'}))
+
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByText(raw, {exact: false})).toBeNull()
+    expect(screen.getByDisplayValue('buyer@example.com')).toBeTruthy()
+    expect(checkout).toHaveBeenCalledTimes(1)
+  },
+)
+
 it('offers the form again when the buyer is still here', async () => {
   const typeAndPay = () => {
     fireEvent.change(screen.getByRole('textbox', {name: 'Email address'}), {
