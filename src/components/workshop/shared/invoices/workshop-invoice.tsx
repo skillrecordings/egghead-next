@@ -100,6 +100,8 @@ export const WorkshopInvoice = ({
                     alt="egghead.io"
                     width={100}
                     height={100}
+                    // Our own image server isn't there on beta.
+                    unoptimized
                   />
                 </span>
               </div>

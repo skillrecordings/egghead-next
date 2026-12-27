@@ -147,7 +147,7 @@ test.each([
   },
 )
 
-// Our mail preference pages, and what they ask for.
+// The pages our old emails link to, and what they ask for.
 test.each([
   ['GET', '/unsubscribed'],
   ['HEAD', '/unsubscribed'],
@@ -155,6 +155,13 @@ test.each([
   ['GET', '/unsubscribed?from=genai&link=abc12345'],
   ['GET', '/confirmed?to=onboarding&cio_id='],
   ['HEAD', '/confirmed'],
+  ['GET', '/workshop/invoice/ch_1AbC'],
+  ['HEAD', '/workshop/invoice/ch_1AbC'],
+  ['GET', '/workshop/invoice/py_1AbC?utm_source=test'],
+  ['GET', '/workshop/claude-code/invoice/ch_1AbC'],
+  ['HEAD', '/workshop/claude-code/invoice/py_1AbC'],
+  ['GET', '/workshop/cursor/invoice/ch_1AbC'],
+  ['HEAD', '/workshop/cursor/invoice/py_1AbC'],
   ['GET', '/_next/static/chunks/main-0a1b.js?dpl=dpl_x'],
   ['GET', '/_next/static/chunks/pages/%5Bpost%5D-0a1b.js'],
   ['GET', '/_next/static/css/0a1b.css'],
@@ -176,6 +183,11 @@ test.each([
 test.each([
   ['POST', '/unsubscribed'],
   ['PUT', '/confirmed'],
+  ['POST', '/workshop/invoice/ch_1AbC'],
+  ['POST', '/workshop/claude-code/invoice/ch_1AbC'],
+  ['PUT', '/workshop/cursor/invoice/ch_1AbC'],
+  ['OPTIONS', '/workshop/invoice/ch_1AbC'],
+  ['DELETE', '/workshop/invoice/ch_1AbC'],
   ['POST', '/_next/static/chunks/main.js'],
   ['HEAD', '/api/cio-subscriber'],
   ['POST', '/api/cio-subscriber'],
@@ -222,6 +234,33 @@ test.each([
   '/unsubscribedx',
   '/confirm',
   '/confirmed/x',
+  '/invoices',
+  '/invoices/ch_1AbC',
+  '/workshop',
+  '/workshop/claude-code',
+  '/workshop/invoice',
+  '/workshop/invoice/',
+  '/workshop/invoice/ch_',
+  '/workshop/invoice/abc123',
+  '/workshop/invoice/cs_1AbC',
+  '/workshop/invoice/CH_1AbC',
+  '/workshop/invoice/xch_1AbC',
+  '/workshop/invoice/ch_1-AbC',
+  '/workshop/invoice/ch_1AbC%0A',
+  '/workshop/invoice/ch%5F1AbC',
+  '/workshop/invoice/ch_1AbC/',
+  '/workshop/invoice/ch_1AbC/x',
+  '/workshop/invoice/ch_1AbC/ch_1AbC',
+  '/workshop/invoice/ch_1AbC%2Fx',
+  '/workshop/invoice//ch_1AbC',
+  '/workshop//invoice/ch_1AbC',
+  '//workshop/invoice/ch_1AbC',
+  '/x/workshop/invoice/ch_1AbC',
+  '/Workshop/invoice/ch_1AbC',
+  '/workshop/%69nvoice/ch_1AbC',
+  '/workshop/other/invoice/ch_1AbC',
+  '/workshop/claude-code/cursor/invoice/ch_1AbC',
+  '/workshop/cursor/ch_1AbC',
   '/_next/static',
   '/_next/static/',
   '/_next/static//a.js',
@@ -236,9 +275,13 @@ test.each([
   expect(response.headers.get('location')).toMatch(/^https:\/\/egghead\.io\//)
 })
 
-test.each(['/unsubscribed', '/confirmed', '/api/cio-subscriber'])(
-  'only beta needs an exception for %s',
-  (path) => expect(matches('egghead.io', path)).toBe(false),
+test.each([
+  '/unsubscribed',
+  '/confirmed',
+  '/workshop/invoice/ch_1AbC',
+  '/api/cio-subscriber',
+])('only beta needs an exception for %s', (path) =>
+  expect(matches('egghead.io', path)).toBe(false),
 )
 
 test.each(['egghead.io', 'betaXegghead.io', 'beta.egghead.io.example'])(
