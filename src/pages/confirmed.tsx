@@ -5,7 +5,7 @@ import {GetServerSideProps} from 'next'
 import {withSSRLogging} from '@/lib/logging'
 import {setupHttpTracing} from '@/utils/tracing-js/dist/src/index'
 import useCio, {cioIdentify} from '@/hooks/use-cio'
-import {isEverything, unsubscribeList} from '@/lib/unsubscribe-lists'
+import {unsubscribeList} from '@/lib/unsubscribe-lists'
 import Link from 'next/link'
 
 const tracer = getTracer('lesson-page')
@@ -34,12 +34,9 @@ const Confirm: React.FunctionComponent<{to: string}> = ({to}) => {
   // contact, the same check /api/cio/identify uses to allow re-subscribing.
   const canResubscribe = Boolean(subscriber?.email)
   const list = unsubscribeList(to)
-  // Only somebody at Support can see which of our newsletters they had.
-  const field = isEverything(to)
-    ? 'unsubscribed'
-    : list?.leaves === 'newsletters'
-    ? undefined
-    : list?.field
+  // Only somebody at Support can see which of our newsletters they had. And
+  // after a no to everything they have to click: this page only has to open.
+  const field = list?.leaves === 'newsletters' ? undefined : list?.field
   const [saved, setSaved] = React.useState<boolean>()
 
   React.useEffect(() => {
@@ -61,7 +58,7 @@ const Confirm: React.FunctionComponent<{to: string}> = ({to}) => {
 
   if (loadingSubscriber) return <EmailConfirmation>{null}</EmailConfirmation>
 
-  if (!canResubscribe) {
+  if (field && !canResubscribe) {
     return (
       <EmailConfirmation>
         <h1>Log in to re-subscribe to emails.</h1>
