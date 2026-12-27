@@ -132,6 +132,10 @@ describe.each(pages)('/workshop/$path', ({page}) => {
         screen.getByRole('link', {name: /email/i}).getAttribute('href') ?? '',
       ),
     ).toContain('/workshop/invoice/ch_1')
+    // Not through our own image server, which beta.egghead.io doesn't have.
+    expect(screen.getByAltText('egghead.io').getAttribute('src')).toMatch(
+      /^https:\/\/res\.cloudinary\.com\//,
+    )
   })
 
   test("isn't stored anywhere", async () => {

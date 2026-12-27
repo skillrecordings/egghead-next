@@ -2,6 +2,7 @@ import {NextRequest, NextResponse} from 'next/server'
 import {getMiddlewareResponse} from '@/server/get-middleware-response'
 import {getCanonicalContentQueryRedirect} from '@/server/content-query-canonicalization'
 import {getCanonicalSearchQueryRedirect} from '@/server/search-query-canonicalization'
+import {isChargeId} from '@/lib/charge-id'
 import {isValidCioId} from '@/utils/cio/cio-id'
 
 const PUBLIC_FILE = /\.(.*)$/
@@ -45,14 +46,16 @@ const MAIL_PAGES = ['/unsubscribed', '/confirmed']
 // Dynamic pages have their brackets encoded in the names of their files.
 const BUILD_FILE = /^\/_next\/static(?:\/(?:[\w.-]|%5B|%5D)+)+$/i
 const MAIL_ID_API = '/api/cio/identify/'
+const INVOICE = /^\/workshop\/(?:(?:claude-code|cursor)\/)?invoice\/([^/]+)$/
 
 /**
- * Beta still serves our mail preference pages, with only what they ask for. It
- * compares the address as it came: any other spelling of it stays closed.
+ * Beta still serves the pages our old emails link to: mail preferences and
+ * workshop invoices, with only what they ask for. It compares the address as it
+ * came: any other spelling of it stays closed.
  *
  * The header asks for prices and banners too. It does without them.
  */
-function isForMailPages(method: string, pathname: string) {
+function isForOldMail(method: string, pathname: string) {
   if (method === 'POST') {
     return (
       pathname.startsWith(MAIL_ID_API) &&
@@ -60,6 +63,7 @@ function isForMailPages(method: string, pathname: string) {
     )
   }
   if (MAIL_PAGES.includes(pathname) || BUILD_FILE.test(pathname)) return true
+  if (isChargeId(INVOICE.exec(pathname)?.[1])) return true
   return (
     method === 'GET' &&
     ['/api/cio-subscriber', '/api/users/current'].includes(pathname)
@@ -74,7 +78,7 @@ export async function middleware(req: NextRequest) {
     const {pathname, search} = req.nextUrl
     if (
       ['GET', 'HEAD', 'POST'].includes(req.method) &&
-      isForMailPages(req.method, pathname)
+      isForOldMail(req.method, pathname)
     ) {
       return NextResponse.next({headers: {'X-Robots-Tag': 'noindex'}})
     }

@@ -1,5 +1,6 @@
 import type {GetServerSideProps} from 'next'
 import type Stripe from 'stripe'
+import {isChargeId} from '@/lib/charge-id'
 import {stripe} from '@/utils/stripe'
 import {logEvent} from '@/utils/structured-log'
 
@@ -15,9 +16,6 @@ export type WorkshopInvoiceDetails = {
   customerEmail: string | null
   receiptUrl: string | null
 }
-
-// Some payments, by bank for example, have a py_ id.
-const CHARGE_ID = /^(ch|py)_[A-Za-z0-9]+$/
 
 async function findCharge(id: string) {
   try {
@@ -58,7 +56,7 @@ async function findWorkshopOrder({payment_intent: payment}: Stripe.Charge) {
 export async function loadWorkshopInvoice(
   chargeId: unknown,
 ): Promise<WorkshopInvoiceDetails | null> {
-  if (typeof chargeId !== 'string' || !CHARGE_ID.test(chargeId)) return null
+  if (!isChargeId(chargeId)) return null
 
   const charge = await findCharge(chargeId)
   const order = charge && (await findWorkshopOrder(charge))
