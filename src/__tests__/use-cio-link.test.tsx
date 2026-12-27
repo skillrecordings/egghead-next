@@ -164,7 +164,19 @@ describe('a reload before our own code has started', () => {
   })
 })
 
-test('passes the id on only to the unsubscribe page', async () => {
+test('works the same on /confirmed', async () => {
+  const path = '/confirmed'
+  const theirs = await openLink('?to=onboarding&cio_id=link-id', path)
+  expect(theirs).toMatch(/^\?to=onboarding&link=[a-z0-9]+$/)
+  expect(await open(theirs, path)).toBe('someone-id link-id')
+  const nobodys = await openLink('?to=onboarding&cio_id=', path)
+  expect(await open(nobodys, path)).toBe('someone-id null')
+  expect(await open(theirs, path)).toBe('someone-id link-id')
+  // As from our own unsubscribe page.
+  expect(await open('?to=onboarding', path)).toBe('someone-id undefined')
+})
+
+test('passes the id on only to the pages it matters to', async () => {
   expect(await open('?cio_id=link-id', '/pricing')).toBe('someone-id undefined')
   expect(await openLink('?a=1&cio_id=link-id', '/pricing')).toBe('?a=1')
   expect(mockSaveId).toHaveBeenCalledWith('link-id')

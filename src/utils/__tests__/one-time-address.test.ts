@@ -146,17 +146,20 @@ describe('an email link', () => {
     },
   )
 
-  it('to our unsubscribe page gets a new random part each time', () => {
-    const search = () => {
-      open('/unsubscribed?from=a%20b&link=old&cio_id=abc&x=1')
-      return window.location.search
-    }
-    const first = search()
-    expect(first).toMatch(/^\?from=a%20b&x=1&link=[a-z0-9]{4,8}$/)
-    expect(search()).not.toBe(first)
-    open(`/unsubscribed${first}`)
-    expect(window.location.search).toBe(first)
-  })
+  it.each(['/unsubscribed', '/confirmed'])(
+    'to %s gets a new random part each time',
+    (path) => {
+      const search = () => {
+        open(`${path}?from=a%20b&link=old&cio_id=abc&x=1`)
+        return window.location.search
+      }
+      const first = search()
+      expect(first).toMatch(/^\?from=a%20b&x=1&link=[a-z0-9]{4,8}$/)
+      expect(search()).not.toBe(first)
+      open(`${path}${first}`)
+      expect(window.location.search).toBe(first)
+    },
+  )
 
   it('does not keep it once it has been picked up', () => {
     const page = open('/pricing?a=1&cio_id=abc')
@@ -176,6 +179,7 @@ describe('an email link', () => {
     ['reload', '/pricing', 'abc'],
     ['back_forward', '/pricing', 'abc'],
     ['navigate', '/unsubscribed', 'abc'],
+    ['navigate', '/confirmed', 'abc'],
   ])('is not for a later visit: %s to %s', (type, path, id) => {
     const page = open(`${path}?cio_id=abc`)
     delete window.__mailLinkId

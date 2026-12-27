@@ -1,6 +1,6 @@
 import {isValidCioId} from '@/utils/cio/cio-id'
 import {saveCioIdFromLink} from '@/utils/cio/save-cio-id-cookie'
-import {mailLinkId} from '@/utils/one-time-address'
+import {isPageForOne, mailLinkId} from '@/utils/one-time-address'
 
 declare global {
   interface Window {
@@ -17,9 +17,9 @@ const keyOf = (address: string) => `unsubscribe_link:${address}`
  * needs it first calls this, and after that it does nothing.
  *
  * The page's first script takes the id out of the address, because analytics
- * read addresses. On our unsubscribe page it puts a random `link` in its place:
- * two people's links can be the same without their ids. This keeps the id for
- * that address, in this tab only.
+ * read addresses. On /unsubscribed and /confirmed it puts a random `link` in its
+ * place: two people's links can be the same without their ids. This keeps the id
+ * for that address, in this tab only.
  */
 export function takeMailLink() {
   const id = mailLinkId()
@@ -27,7 +27,7 @@ export function takeMailLink() {
   saveCioIdFromLink(id)
 
   const {pathname, search} = window.location
-  if (pathname !== '/unsubscribed') return
+  if (!isPageForOne(pathname)) return
   const link = {address: pathname + search, id}
   window.__unsubscribeLink = link
   try {
@@ -38,9 +38,10 @@ export function takeMailLink() {
 }
 
 /**
- * Who the link to this address of our unsubscribe page was for. Undefined if it
- * never said, and null if we don't know: the id was empty or can't be anybody's,
- * or another browser opened the link. Then the page must not take somebody else.
+ * Who the link to this address was for, on /unsubscribed or /confirmed.
+ * Undefined if it never said, and null if we don't know: the id was empty or
+ * can't be anybody's, or another browser opened the link. Then the page must not
+ * take somebody else.
  */
 export function unsubscribeLinkId(address: string) {
   let link = window.__unsubscribeLink

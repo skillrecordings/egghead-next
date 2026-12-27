@@ -30,6 +30,13 @@ const VALUES = [
 // With the address after it, where a reload finds who an email link was for.
 const MAIL_LINK_KEY = 'mail_link:'
 
+// Opening one of these can change what somebody gets from us. So it has to know
+// whether a link said who it was for, also after a reload.
+const PAGES_FOR_ONE = ['/unsubscribed', '/confirmed']
+
+export const isPageForOne = (pathname: string) =>
+  PAGES_FOR_ONE.includes(pathname)
+
 /**
  * Goes first in <head>, before every other script. It's plain old JavaScript
  * because nothing compiles it.
@@ -42,8 +49,8 @@ const MAIL_LINK_KEY = 'mail_link:'
  * listener comes before the routers' own, so they don't see the move.
  *
  * On any page it takes out who an email link was sent to, for `mailLinkId`.
- * That alone doesn't make an address one-time. Our unsubscribe page gets a
- * random `link` instead, see `takeMailLink`.
+ * That alone doesn't make an address one-time. The pages where it matters who
+ * that was get a random `link` instead, see `takeMailLink`.
  */
 export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
   var values = /[?#&](${VALUES.join('|')})=/i;
@@ -56,7 +63,7 @@ export const ONE_TIME_ADDRESS_SCRIPT = `(function () {
   if (others.length < parts.length) {
     window.__mailLinkId = new URLSearchParams(location.search).get('cio_id') || '';
     // Before the routers read the address, so that they know it this way too.
-    if (location.pathname === '/unsubscribed') {
+    if (${JSON.stringify(PAGES_FOR_ONE)}.indexOf(location.pathname) >= 0) {
       others = others.filter(function (part) { return !/^link(=|$)/.test(part); });
       others.push('link=' + Math.random().toString(36).slice(2, 10));
     }
@@ -138,12 +145,12 @@ export function mailLinkId() {
     const key = MAIL_LINK_KEY + pathname + search
     const kept = window.sessionStorage.getItem(key)
     window.sessionStorage.removeItem(key)
-    // Opened anew it's another visit, maybe somebody else's. Each unsubscribe
-    // link has an address of its own. Older Safari doesn't say.
+    // Opened anew it's another visit, maybe somebody else's. A page with a
+    // `link` has an address of its own. Older Safari doesn't say.
     const visit = performance.getEntriesByType?.('navigation')[0] as
       | PerformanceNavigationTiming
       | undefined
-    if (pathname === '/unsubscribed' || visit?.type !== 'navigate')
+    if (isPageForOne(pathname) || visit?.type !== 'navigate')
       return id ?? kept ?? ''
   } catch {
     // Then only this page load knows it.

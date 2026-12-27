@@ -14,6 +14,8 @@ jest.mock('@/hooks/use-cio', () => ({
   default: () => mockVisitor,
   cioIdentify: (...args: unknown[]) => mockIdentify(...args),
 }))
+let mockAddress: string
+jest.mock('next/router', () => ({useRouter: () => ({asPath: mockAddress})}))
 jest.mock('@/lib/logging', () => ({withSSRLogging: (run: unknown) => run}))
 jest.mock('@/utils/honeycomb-tracer', () => () => ({}))
 jest.mock('@/utils/tracing-js/dist/src/index', () => ({
@@ -21,6 +23,9 @@ jest.mock('@/utils/tracing-js/dist/src/index', () => ({
 }))
 
 beforeEach(() => {
+  mockAddress = '/confirmed'
+  delete window.__unsubscribeLink
+  sessionStorage.clear()
   mockIdentify.mockReset().mockResolvedValue({data: {id: 'someone-id'}})
   mockVisitor = {
     subscriber: {id: 'someone-id', email: 'someone@example.com'},
@@ -116,6 +121,53 @@ test('asks a visitor without a login to sign in', async () => {
   await open('online_presence')
   expect(heading()).toBe('Log in to re-subscribe to emails.')
   expect(mockIdentify).not.toHaveBeenCalled()
+})
+
+describe('a link in one of our mails', () => {
+  const address = '/confirmed?to=online_presence&link=one'
+  const linkFor = (id?: string) => {
+    mockAddress = address
+    if (id) window.__unsubscribeLink = {address, id}
+  }
+
+  test('switches them back on for the one it was sent to', async () => {
+    linkFor('someone-id')
+    await open('online_presence')
+    expect(mockIdentify.mock.calls).toEqual([
+      ['someone-id', {unsubscribed_from_online_presence: false}],
+    ])
+    expect(heading()).toBe(YES)
+  })
+
+  test.each([
+    // Or another contact of their own: we only know the one of the account.
+    ['was sent to somebody else', 'another-id'],
+    ["doesn't say who it was sent to", undefined],
+  ])('changes nothing for who is signed in if it %s', async (_, id) => {
+    linkFor(id)
+    await open('online_presence')
+    expect(mockIdentify).not.toHaveBeenCalled()
+    expect(heading()).toBe(NO)
+  })
+
+  test('waits for who is signed in', async () => {
+    linkFor('another-id')
+    mockVisitor = {loadingSubscriber: true}
+    await open('online_presence')
+    expect(heading()).toBeUndefined()
+  })
+
+  test.each([
+    ['someone-id', 'Log in to re-subscribe to emails.'],
+    // Signing in wouldn't help them.
+    [undefined, NO],
+  ])('without a login, for %p', async (id, text) => {
+    linkFor(id)
+    mockVisitor = {subscriber: {id: 'someone-id'}, loadingSubscriber: false}
+    await open('online_presence')
+    expect(mockIdentify).not.toHaveBeenCalled()
+    expect(heading()).toBe(text)
+  })
 })
 
 test.each([
