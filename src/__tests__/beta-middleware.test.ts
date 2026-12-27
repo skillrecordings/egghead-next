@@ -170,10 +170,11 @@ test.each([
   ['GET', '/api/users/current?minimal=true'],
   ['POST', '/api/cio/identify/co_1'],
   ['POST', '/api/cio/identify/a.b-c@example.com'],
-])('%s %s is served on beta, out of search results', async (method, path) => {
+])('%s %s is served on beta, for one person', async (method, path) => {
   const response = await middleware(request(beta, path, method))
   expect(response.headers.get('x-middleware-next')).toBe('1')
   expect(response.headers.get('x-robots-tag')).toBe('noindex')
+  expect(response.headers.get('referrer-policy')).toBe('no-referrer')
   expect(response.headers.has('location')).toBe(false)
   expect(response.headers.has('cache-control')).toBe(false)
   expect(getMiddlewareResponse).not.toHaveBeenCalled()

@@ -51,7 +51,8 @@ const INVOICE = /^\/workshop\/(?:(?:claude-code|cursor)\/)?invoice\/([^/]+)$/
 /**
  * Beta still serves the pages our old emails link to: mail preferences and
  * workshop invoices, with only what they ask for. It compares the address as it
- * came: any other spelling of it stays closed.
+ * came: any other spelling of it stays closed. Only Next itself has already
+ * turned a `/_next/data` address into its page's address.
  *
  * The header asks for prices and banners too. It does without them.
  */
@@ -80,7 +81,13 @@ export async function middleware(req: NextRequest) {
       ['GET', 'HEAD', 'POST'].includes(req.method) &&
       isForOldMail(req.method, pathname)
     ) {
-      return NextResponse.next({headers: {'X-Robots-Tag': 'noindex'}})
+      // These addresses can have an id in them, so no other site gets to see one.
+      return NextResponse.next({
+        headers: {
+          'X-Robots-Tag': 'noindex',
+          'Referrer-Policy': 'no-referrer',
+        },
+      })
     }
     if (!['GET', 'HEAD'].includes(req.method) || !isBetaPage(pathname)) {
       return new NextResponse(null, {status: 410, headers})
