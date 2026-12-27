@@ -2,6 +2,7 @@ import {NextRequest, NextResponse} from 'next/server'
 import {getMiddlewareResponse} from '@/server/get-middleware-response'
 import {getCanonicalContentQueryRedirect} from '@/server/content-query-canonicalization'
 import {getCanonicalSearchQueryRedirect} from '@/server/search-query-canonicalization'
+import {isValidCioId} from '@/utils/cio/cio-id'
 
 const PUBLIC_FILE = /\.(.*)$/
 
@@ -40,12 +41,43 @@ function isBetaPage(pathname: string) {
   return false
 }
 
+const MAIL_PAGES = ['/unsubscribed', '/confirmed']
+// Dynamic pages have their brackets encoded in the names of their files.
+const BUILD_FILE = /^\/_next\/static(?:\/(?:[\w.-]|%5B|%5D)+)+$/i
+const MAIL_ID_API = '/api/cio/identify/'
+
+/**
+ * Beta still serves our mail preference pages, with only what they ask for. It
+ * compares the address as it came: any other spelling of it stays closed.
+ *
+ * The header asks for prices and banners too. It does without them.
+ */
+function isForMailPages(method: string, pathname: string) {
+  if (method === 'POST') {
+    return (
+      pathname.startsWith(MAIL_ID_API) &&
+      isValidCioId(pathname.slice(MAIL_ID_API.length))
+    )
+  }
+  if (MAIL_PAGES.includes(pathname) || BUILD_FILE.test(pathname)) return true
+  return (
+    method === 'GET' &&
+    ['/api/cio-subscriber', '/api/users/current'].includes(pathname)
+  )
+}
+
 export async function middleware(req: NextRequest) {
   // Match the Host header Next uses for routing, not the internal server URL.
   const host = req.headers.get('host') ?? req.nextUrl.host
   if (/^beta\.egghead\.io(?::\d+)?$/i.test(host)) {
     const headers = {'Cache-Control': 'no-store'}
     const {pathname, search} = req.nextUrl
+    if (
+      ['GET', 'HEAD', 'POST'].includes(req.method) &&
+      isForMailPages(req.method, pathname)
+    ) {
+      return NextResponse.next({headers: {'X-Robots-Tag': 'noindex'}})
+    }
     if (!['GET', 'HEAD'].includes(req.method) || !isBetaPage(pathname)) {
       return new NextResponse(null, {status: 410, headers})
     }
