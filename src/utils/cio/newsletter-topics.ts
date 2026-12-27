@@ -46,6 +46,9 @@ function choicesOf(profile: CioProfile | undefined): Choices | undefined {
  */
 const isEmailOff = (choices?: Choices) => isFalse(choices?.channels.email)
 
+const hasLeft = (profile?: CioProfile) =>
+  isTrue(profile?.unsubscribed) || isTrue(profile?.attributes?.unsubscribed)
+
 // Without the id or the error, which can hold the key.
 const cannotTell = (reason: string) =>
   logEvent('warn', 'cio_identify_topics_unknown', {reason})
@@ -66,12 +69,7 @@ export async function topicsToSwitchOff(id: string): Promise<{
   if (!profile) return {switchOff: NEWSLETTER_TOPICS, wasOn: []}
 
   // They get none of our mails, and their topics count again if they come back.
-  if (
-    isTrue(profile.unsubscribed) ||
-    isTrue(profile.attributes?.unsubscribed)
-  ) {
-    return {switchOff: [], wasOn: []}
-  }
+  if (hasLeft(profile)) return {switchOff: [], wasOn: []}
 
   const choices = choicesOf(profile)
   if (!choices) cannotTell('preferences')
@@ -87,5 +85,5 @@ export async function topicsToSwitchOff(id: string): Promise<{
 /** Then switching a list or a topic back on brings no mail. False if we can't tell. */
 export async function getsNoEmail(id: string) {
   const profile = await cioProfile(id).catch(() => undefined)
-  return isEmailOff(choicesOf(profile))
+  return hasLeft(profile) || isEmailOff(choicesOf(profile))
 }
