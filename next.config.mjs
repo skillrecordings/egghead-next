@@ -93,10 +93,15 @@ const IMAGE_HOST_DOMAINS = compact([
 ]);
 
 // Config redirects run before middleware, including /api/v1 and /graphql.
-export function excludeBeta(rule) {
+// The middleware alone answers on the hosts it has closed.
+export function excludeClosedHosts(rule) {
   return {
     ...rule,
-    missing: [...(rule.missing ?? []), {type: 'host', value: 'beta\\.egghead\\.io'}],
+    missing: [
+      ...(rule.missing ?? []),
+      {type: 'host', value: 'beta\\.egghead\\.io'},
+      {type: 'host', value: '.+\\.vercel\\.app'},
+    ],
   };
 }
 
@@ -133,7 +138,7 @@ const nextConfig = {
       ...searchRoutes,
       ...instructorRoutes,
       ...learnRoutes,
-    ].map(excludeBeta);
+    ].map(excludeClosedHosts);
   },
   async rewrites() {
     return [

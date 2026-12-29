@@ -14,6 +14,10 @@ export const config = {
       source: '/:path*',
       has: [{type: 'host', value: 'beta\\.egghead\\.io'}],
     },
+    {
+      source: '/:path*',
+      has: [{type: 'host', value: '.+\\.vercel\\.app'}],
+    },
     '/pricing',
     '/pricing/:path*',
     '/q',
@@ -23,16 +27,16 @@ export const config = {
   ],
 }
 
-const BETA_API = /^\/(?:api|graphql|\.well-known\/vercel\/flags)(?:\/|$)/i
+const API = /^\/(?:api|graphql|\.well-known\/vercel\/flags)(?:\/|$)/i
 
 // Inspect nested escapes without changing the URL we send for ordinary pages.
-function isBetaPage(pathname: string) {
+function isPage(pathname: string) {
   try {
     for (let depth = 0; depth < 4; depth++) {
       const decoded = decodeURIComponent(pathname)
       // A literal percent from %25 (e.g. 100%-css) isn't another escape.
       if (!/%[0-9a-f]{2}/i.test(decoded)) {
-        return !BETA_API.test(decoded.replace(/[\\/]+/g, '/'))
+        return !API.test(decoded.replace(/[\\/]+/g, '/'))
       }
       pathname = decoded
     }
@@ -74,10 +78,13 @@ function isForOldMail(method: string, pathname: string) {
 export async function middleware(req: NextRequest) {
   // Match the Host header Next uses for routing, not the internal server URL.
   const host = req.headers.get('host') ?? req.nextUrl.host
-  if (/^beta\.egghead\.io(?::\d+)?$/i.test(host)) {
+  const isBeta = /^beta\.egghead\.io(?::\d+)?$/i.test(host)
+  // The addresses Vercel gives to every build. No link of ours uses them.
+  if (isBeta || /\.vercel\.app(?::\d+)?$/i.test(host)) {
     const headers = {'Cache-Control': 'no-store'}
     const {pathname, search} = req.nextUrl
     if (
+      isBeta &&
       ['GET', 'HEAD', 'POST'].includes(req.method) &&
       isForOldMail(req.method, pathname)
     ) {
@@ -89,7 +96,7 @@ export async function middleware(req: NextRequest) {
         },
       })
     }
-    if (!['GET', 'HEAD'].includes(req.method) || !isBetaPage(pathname)) {
+    if (!['GET', 'HEAD'].includes(req.method) || !isPage(pathname)) {
       return new NextResponse(null, {status: 410, headers})
     }
 
