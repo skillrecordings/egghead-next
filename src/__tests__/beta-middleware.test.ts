@@ -16,7 +16,7 @@ jest.mock('@/server/search-query-canonicalization', () => ({
   getCanonicalSearchQueryRedirect: jest.fn(),
 }))
 
-test('every config redirect excludes only beta and retains prior conditions', () => {
+test('every config redirect excludes only the closed hosts and retains prior conditions', () => {
   // Jest doesn't transform .mjs. Load the actual config with Node's ESM loader.
   execFileSync(
     process.execPath,
@@ -25,15 +25,15 @@ test('every config redirect excludes only beta and retains prior conditions', ()
       '-e',
       String.raw`
     import assert from 'node:assert/strict'
-    import configure, {excludeBeta} from './next.config.mjs'
+    import configure, {excludeClosedHosts} from './next.config.mjs'
     const config = configure('phase-production-build', {defaultConfig: {}})
     const rules = await config.redirects()
-    const beta = {type: 'host', value: 'beta\\.egghead\\.io'}
+    const closed = ['beta\\.egghead\\.io', '.+\\.vercel\\.app'].map(value => ({type: 'host', value}))
     assert.ok(rules.some(rule => rule.source === '/api/v1/:all*'))
     assert.ok(rules.some(rule => rule.source === '/graphql'))
-    for (const rule of rules) assert.deepEqual(rule.missing.at(-1), beta, rule.source)
+    for (const rule of rules) assert.deepEqual(rule.missing.slice(-2), closed, rule.source)
     const prior = {type: 'header', key: 'x-example'}
-    assert.deepEqual(excludeBeta({missing: [prior]}).missing, [prior, beta])
+    assert.deepEqual(excludeClosedHosts({missing: [prior]}).missing, [prior, ...closed])
   `,
     ],
     {
@@ -47,6 +47,12 @@ test('every config redirect excludes only beta and retains prior conditions', ()
 })
 
 const beta = 'beta.egghead.io'
+// The production name, the main branch and one build.
+const vercelHosts = [
+  'site-example.vercel.app',
+  'site-git-main-example.vercel.app',
+  'site-0a1b2c3d4-example.vercel.app',
+]
 const matches = (host: string, path: string) =>
   unstable_doesMiddlewareMatch({
     config,
@@ -73,10 +79,15 @@ test.each([
   '/api/v1/orders',
   '/graphql',
   '/.well-known/vercel/flags',
-])('only beta expands middleware coverage for %s', (path) => {
-  expect(matches(beta, path)).toBe(true)
+])('only the closed hosts expand middleware coverage for %s', (path) => {
+  for (const host of [beta, ...vercelHosts]) {
+    expect(matches(host, path)).toBe(true)
+  }
   for (const host of [
     'egghead.io',
+    'vercel.app',
+    'siteXvercel.app',
+    'site.vercel.app.example',
     'betaXegghead.io',
     'beta.egghead.io.example',
   ]) {
@@ -285,13 +296,65 @@ test.each([
   expect(matches('egghead.io', path)).toBe(false),
 )
 
-test.each(['egghead.io', 'betaXegghead.io', 'beta.egghead.io.example'])(
-  '%s keeps the existing search pipeline',
-  async (host) => {
-    const req = request(host, '/q?type=podcast')
-    await middleware(req)
-    expect(getCanonicalContentQueryRedirect).toHaveBeenCalledWith(req)
-    expect(getCanonicalSearchQueryRedirect).toHaveBeenCalledWith(req)
-    expect(getMiddlewareResponse).toHaveBeenCalledWith(req)
-  },
-)
+describe.each(vercelHosts)('%s is closed, the mail pages too', (host) => {
+  test.each([
+    ['GET', '/'],
+    ['HEAD', '/'],
+    ['GET', '/q/react?type=lesson&x=a%2Bb'],
+    ['GET', '/courses/a%20course?rc=123'],
+    ['GET', '/pricing'],
+    ['GET', '/favicon.ico'],
+    ['GET', '/unsubscribed?from=genai&cio_id=co_1'],
+    ['GET', '/confirmed'],
+    ['GET', '/workshop/invoice/ch_1AbC'],
+    ['GET', '/_next/static/chunks/main-0a1b.js'],
+    ['GET', '//evil.example/x'],
+  ])('%s %s goes to the main site', async (method, path) => {
+    const req = request(host, path, method)
+    const response = await middleware(req)
+    expect(response.status).toBe(307)
+    expect(response.headers.get('location')).toBe(
+      'https://egghead.io' + req.nextUrl.pathname + req.nextUrl.search,
+    )
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(getMiddlewareResponse).not.toHaveBeenCalled()
+    expect(getCanonicalContentQueryRedirect).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['GET', '/api/users/current?minimal=true'],
+    ['GET', '/api/cio-subscriber'],
+    ['POST', '/api/cio/identify/co_1'],
+    ['POST', '/api/trpc/user.current'],
+    ['PUT', '/api/inngest'],
+    ['GET', '/graphql'],
+    ['GET', '/%61pi/v1/x'],
+    ['POST', '/pricing'],
+  ])('%s %s is gone', async (method, path) => {
+    const response = await middleware(request(host, path, method))
+    expect(response.status).toBe(410)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.has('location')).toBe(false)
+    expect(response.headers.has('x-middleware-next')).toBe(false)
+  })
+})
+
+test('a port or capitals in a Vercel address change nothing', async () => {
+  for (const host of ['site-example.vercel.app:443', 'Site.Vercel.App']) {
+    expect((await middleware(request(host, '/courses/x'))).status).toBe(307)
+  }
+})
+
+test.each([
+  'egghead.io',
+  'betaXegghead.io',
+  'beta.egghead.io.example',
+  'site.vercel.app.example',
+  'siteXvercel.app',
+])('%s keeps the existing search pipeline', async (host) => {
+  const req = request(host, '/q?type=podcast')
+  await middleware(req)
+  expect(getCanonicalContentQueryRedirect).toHaveBeenCalledWith(req)
+  expect(getCanonicalSearchQueryRedirect).toHaveBeenCalledWith(req)
+  expect(getMiddlewareResponse).toHaveBeenCalledWith(req)
+})
